@@ -180,8 +180,19 @@
   white only, 2700-6500 K. Also exposes `time.rear_spot_2_timer` and
   `switch.rear_spot_2_do_not_disturb`. Keep do-not-disturb off so the
   light comes on when the wall switch restores power. On/off, brightness and
-  warmth were verified live via the HA API. Spots 1, 3 and 4 are still in
-  the Onforu app, pending the same move.
+  warmth were verified live via the HA API.
+- **Spots 1, 3 and 4 followed the same day**, so all four are now in the
+  Tuya app and Home Assistant, and the Onforu app is no longer used. Each is
+  a `cct_lightbulb` on protocol 3.5 at its reserved IP, as
+  `light.rear_spot_1`/`_3`/`_4` (plus the matching `time.*_timer` and
+  `switch.*_do_not_disturb`, all left off). On/off, brightness (10-100%) and
+  2700/4000/6500 K were verified live on each via the HA API, then each was
+  restored to its previous state. HA's integration entries for these three
+  are titled "Rear spot N" (lowercase "s"); the entity IDs aren't affected.
+- HA's discovery also offered two non-spotlight devices on the internal
+  network. One was an Espressif-chip device at 192.168.128.245
+  (`b4:e6:2d:1e:2e:6f`) listening on the Tuya port; it hasn't been
+  identified.
 - **When the wall switch is off, HA keeps showing the last state for about
   3.5 minutes.** Measured 2026-12-02: tuya-local logged "Device Unreachable"
   at 10:16:12 but `light.rear_spot_2` stayed `on` until 10:19:34, when it
