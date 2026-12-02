@@ -146,6 +146,33 @@
   a fully stuck adapter -- see `docs/govee-cigar-monitor.md`'s "Known
   risks" for the manual recovery command if this happens again.
 
+## Outdoor Lighting
+
+- 4x Onforu Wi-Fi spotlights, rear of house, all on one ordinary wall
+  switch (normally switched off -- they have no power most of the time).
+  On the `ComancheIOT` SSID, which the GFiber router serves (10.0.128.0/24),
+  not pfSense -- deliberately kept off the internal `Comanche` network.
+  IPs are DHCP reservations in the GFiber app (set 2026-12-02); the GFiber
+  app lists all four under the default hostname `lwip0` and can't rename
+  them, so this table is the name-to-device mapping.
+
+  | Name (Onforu app) | MAC               | IP           |
+  |-------------------|-------------------|--------------|
+  | Rear Spot 1       | d8:c8:0c:d1:9b:0e | 10.0.128.194 |
+  | Rear Spot 2       | d8:c8:0c:d1:9c:f6 | 10.0.128.150 |
+  | Rear Spot 3       | d8:c8:0c:d1:98:dd | 10.0.128.145 |
+  | Rear Spot 4       | d8:c8:0c:d1:97:c6 | 10.0.128.242 |
+
+- Very likely Tuya-based: all four expose TCP 6668 (Tuya local protocol),
+  and they were the only hosts on 10.0.128.0/24 doing so -- confirmed
+  2026-12-02 by power-cycling the wall switch and rescanning (all four
+  disappeared, nothing else did). Reachable from the internal network via
+  pfSense. Planned: local control from Home Assistant via tuya-local, no
+  Onforu app.
+- Rear Spot 4 briefly had `Comanche` set as a fallback SSID as a test;
+  removed 2026-12-02. Don't re-add it -- the lights belong on the IoT
+  network only.
+
 ## HVAC
 
 - Nest Thermostat
