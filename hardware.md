@@ -169,6 +169,27 @@
   disappeared, nothing else did). Reachable from the internal network via
   pfSense. Planned: local control from Home Assistant via tuya-local, no
   Onforu app.
+- **Rear Spot 2 moved to Home Assistant (2026-12-02).** Re-paired from the
+  Onforu app into Tuya's own app ("Tuya – Smart Life, Smart Living") and
+  added to HA with tuya-local, using the cloud-assisted QR login (no Tuya
+  developer project needed). tuya-local isn't in HACS's default list; it was
+  added as a custom repository (`make-all/tuya-local`) and pinned to release
+  2026.8.0 (its manifest says 2026.7.2), the newest that supports domus's HA
+  2026.7.2. Later releases need HA 2026.11+, so ignore HACS's update offers
+  until HA is upgraded. Detected as `cct_lightbulb`: `light.rear_spot_2`,
+  white only, 2700-6500 K. Also exposes `time.rear_spot_2_timer` and
+  `switch.rear_spot_2_do_not_disturb`. Keep do-not-disturb off so the
+  light comes on when the wall switch restores power. On/off, brightness and
+  warmth were verified live via the HA API. Spots 1, 3 and 4 are still in
+  the Onforu app, pending the same move.
+- **When the wall switch is off, HA keeps showing the last state for about
+  3.5 minutes.** Measured 2026-12-02: tuya-local logged "Device Unreachable"
+  at 10:16:12 but `light.rear_spot_2` stayed `on` until 10:19:34, when it
+  went `unavailable`. After power returned it reconnected and showed `on`
+  within the 10 s watch interval. A 30-second power cut never showed as
+  unavailable at all. Automations that check the light's state should allow
+  for that lag. The lights answer ping from domus, which is a fallback
+  if a reachability sensor is ever needed.
 - Rear Spot 4 briefly had `Comanche` set as a fallback SSID as a test;
   removed 2026-12-02. Don't re-add it -- the lights belong on the IoT
   network only.
