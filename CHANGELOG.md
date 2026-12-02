@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.56] - 2026-12-02
+- Document Rear Spot 2's move to Home Assistant via tuya-local (pinned version, entities, ~3.5 min unavailable lag) in `hardware.md`; add `tasks/lessons.md`.
+
 ## [1.0.55] - 2026-12-02
 - Record the four rear Onforu (Tuya-based) spotlights in `hardware.md`: names, MACs, GFiber-reserved IPs on ComancheIOT, and how they were identified.
 
