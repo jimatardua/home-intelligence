@@ -213,3 +213,41 @@ Future possibilities
 - Predictive maintenance
 
 - Natural-language interaction
+
+---
+
+## Backlog
+
+Not scheduled; picked up when convenient.
+
+- **Move the last two Tuya devices off the internal network.** The
+  front-door camera's reboot smart plug and the back-patio light switch are
+  both in the Smart Life app (another Tuya-family app) on the internal
+  `Comanche` network. They were set up before `ComancheIOT` existed. One of
+  them is the Espressif device at 192.168.128.245 noted in hardware.md.
+  Neither offers a Wi-Fi change in Smart Life's device settings (likely
+  older firmware), so each needs a reset and re-pair:
+  - Re-pair back into **Smart Life**, not the Tuya app, on `ComancheIOT`,
+    keeping the **same device names**. Alexa controls the patio switch
+    through the Smart Life skill (cloud-to-cloud, so the network doesn't
+    matter to Alexa). A re-pair usually gives the device a new ID, so
+    afterwards run Alexa discovery, delete the old offline entry, and
+    re-point any routines or groups.
+  - Camera plug: after a reset it usually stays off until paired, so plug
+    the camera straight into the wall meanwhile, or accept a few minutes of
+    camera downtime.
+  - Reserve each device's IP in the GFiber app, then add it to HA through
+    tuya-local with "cloud-assisted device setup with fresh login" and the
+    Smart Life User Code (HA's saved login is the Tuya account). Record
+    each device in hardware.md.
+  - Don't block these two from the internet. Alexa depends on Tuya's cloud.
+- **Optional: block the rear spotlights' internet access** on the GFiber
+  router, so a firmware update can't break local control. The cost is losing
+  Tuya-app and direct-Alexa control of them; HA doesn't need either.
+- **Optional: route Alexa through HA** instead of brand skills, so app and
+  network choices stop mattering to Alexa. Check what
+  `alexa_smart_home_bridge/` already covers first.
+- **Upgrade HA core before taking tuya-local updates.** tuya-local is pinned
+  to its 2026.8.0 release; later releases need HA 2026.11+, and domus runs
+  2026.7.2. See hardware.md's caveats on updating this unsupported
+  Debian 12 Supervised install.

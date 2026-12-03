@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.58] - 2026-12-03
+- Add a Backlog section to `roadmap.md`: move the camera smart plug and patio switch to ComancheIOT, plus three optional Tuya/Alexa/HA follow-ups.
+
 ## [1.0.57] - 2026-12-02
 - Document Rear Spots 1, 3 and 4 moving to Home Assistant via tuya-local (all four spotlights now off the Onforu app), with live test results, in `hardware.md`.
 
