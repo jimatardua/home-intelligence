@@ -29,6 +29,10 @@ Separate responsibilities cleanly.
 
                         │
 
+ Gas meter (ERT radio) -┤
+
+                        │
+
      Emporia Vue -------┤
 
                         │

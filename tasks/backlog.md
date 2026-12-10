@@ -10,3 +10,6 @@
 - [2026-12-03] Optional: block the rear spotlights' internet access on the GFiber router to protect local control (roadmap.md:244) (status: open)
 - [2026-12-03] Optional: route Alexa through HA instead of brand skills; check alexa_smart_home_bridge/ coverage first (roadmap.md:247) (status: open)
 - [2026-12-03] Upgrade HA core on domus from 2026.7.2 to 2026.11+ before taking tuya-local updates past 2026.8.0 (roadmap.md:250; hardware.md:177) (status: open)
+- [2026-12-10] Merge gas_collector's and govee_collector's duplicated MQTT setup and watchdog health logic into one shared module, after gas_collector has run live for a while (gas_collector/health.py docstring) (status: open)
+- [2026-12-10] Gas cost in dollars from Enbridge Gas Utah's residential tariff, from the gas_meter total (docs/gas-meter.md) (status: blocked: gas_collector not live yet)
+- [2026-12-10] Gas usage tile or chart on home_dashboard (status: blocked: gas_collector not live yet)
