@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt_module
-import os
 import sys
 from pathlib import Path
 
@@ -23,13 +22,7 @@ from cigar_dashboard.govee_history import (
 from cigar_dashboard.render import DashboardContext, render_data_json, render_html
 from energy_report.ha_recorder import open_recorder_db
 from site_shared.favicon import install_favicon_files
-
-
-def _atomic_write(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    os.rename(tmp, path)
+from site_shared.output import atomic_write_text
 
 
 def _build_context(db_path: Path) -> DashboardContext:
@@ -57,8 +50,8 @@ def main() -> int:
     args = parser.parse_args()
 
     ctx = _build_context(args.db_path)
-    _atomic_write(args.output_dir / "index.html", render_html(ctx))
-    _atomic_write(args.output_dir / "data.json", render_data_json(ctx))
+    atomic_write_text(args.output_dir / "index.html", render_html(ctx))
+    atomic_write_text(args.output_dir / "data.json", render_data_json(ctx))
     install_favicon_files(args.output_dir)
     print(f"Wrote {args.output_dir}/index.html, data.json, and favicon files")
     return 0

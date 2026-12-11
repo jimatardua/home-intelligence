@@ -80,11 +80,11 @@ def test_render_report_includes_shared_nav_linking_all_three_pages():
 
 
 def test_render_report_includes_swipe_nav_to_both_neighbors():
-    # energy-report used to be the last page; control was added after it.
+    # energy-report used to be the last page; utilities and control follow it now.
     html = render_report(_minimal_ctx())
 
     assert 'prevHref = "/cigars/"' in html
-    assert 'nextHref = "/control/"' in html
+    assert 'nextHref = "/utilities/"' in html
 
 
 def test_render_report_excludes_theme_toggle():

@@ -1,5 +1,5 @@
-"""Shared top navigation bar + light/dark/auto toggle for the three
-dashboard pages.
+"""Shared top navigation bar + light/dark/auto toggle for the dashboard
+pages listed in PAGES.
 
 Pure string-builder, no I/O. `render_nav_html()` is inlined into each
 page's own <body> (its scoped CSS lives in NAV_STYLE, inlined alongside
@@ -16,6 +16,7 @@ PAGES: dict[str, tuple[str, str]] = {
     "dashboard": ("/dashboard/", "Home"),
     "cigars": ("/cigars/", "Cigars"),
     "energy-report": ("/energy-report/", "Energy"),
+    "utilities": ("/utilities/", "Utilities"),
     "control": ("/control/", "Control"),
 }
 

@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import argparse
 import calendar
-import os
 import sys
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
 from site_shared.favicon import install_favicon_files
+from site_shared.output import atomic_write_text
+from site_shared.values import float_or_none
 
 from .archive_loader import coverage_by_date, load_archive
 from .billing import MonthlyCost, compute_schedule1_cost, compute_tou_cost, total_cost
@@ -85,15 +86,6 @@ RMP_SYNC_STATUS_ENTITY = "sensor.rocky_mountain_power_sync_status"
 RMP_HOURS_SINCE_SYNC_ENTITY = "sensor.rocky_mountain_power_hours_since_last_sync"
 
 
-def _float_or_none(raw: str | None) -> float | None:
-    if raw is None:
-        return None
-    try:
-        return float(raw)
-    except ValueError:
-        return None
-
-
 def _get_rmp_sync_health(conn) -> RmpSyncHealth:
     """Mirrors cigar_dashboard/govee_history.py's get_collector_health()
     exactly. A gap state (entity missing/unavailable -- e.g. HA just
@@ -110,7 +102,7 @@ def _get_rmp_sync_health(conn) -> RmpSyncHealth:
     return RmpSyncHealth(
         is_problem=is_gap or problem_raw.lower() == "on",
         status=status_raw,
-        hours_since_last_sync=_float_or_none(hours_raw),
+        hours_since_last_sync=float_or_none(hours_raw),
     )
 
 
@@ -352,13 +344,6 @@ def _daily_breakdown(
     return result
 
 
-def _atomic_write(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    os.rename(tmp, path)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive-dir", required=True, type=Path)
@@ -368,7 +353,7 @@ def main() -> int:
 
     ctx = _build_report_context(args.archive_dir, args.db_path)
     html = render_report(ctx)
-    _atomic_write(args.output, html)
+    atomic_write_text(args.output, html)
     # Icons go next to index.html -- the page links them by relative href.
     install_favicon_files(args.output.parent)
     print(f"Wrote {args.output} ({ctx.day_count} day(s) of data, tier={ctx.maturity_tier})")

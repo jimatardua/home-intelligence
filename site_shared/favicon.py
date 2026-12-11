@@ -1,5 +1,5 @@
 """Shared browser-tab favicon ("domus" house) for every page served from
-domus: `/dashboard/`, `/cigars/`, `/energy-report/`, `/control/`.
+domus: `/dashboard/`, `/cigars/`, `/energy-report/`, `/utilities/`, `/control/`.
 
 Two halves, kept together so the tag markup and the file list can't drift:
 
