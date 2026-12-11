@@ -1,6 +1,6 @@
 # Plan: gas meter collector (rtlamr on mrteeny → MQTT → Home Assistant)
 
-Status: **approved 2026-12-10; built and bench-tested on branch `feat/gas-collector`.** Waiting for the dial-check gate before going live.
+Status: **live on mrteeny since 2026-12-11.** Calibration was corrected to 1 ft³/count with no offset (see the 2026-12-11 review below).
 
 ## What's already proven (2026-12-10)
 
@@ -71,9 +71,9 @@ Gas meter ERT ──915 MHz──▶ NESDR dongle ─USB─▶ mrteeny
 
 1. [x] Write the pure modules and their tests: parse, validate, convert, discovery and the watchdog transitions.
 2. [x] Write `collector.py`, the systemd unit and `deploy.sh`. Test the child-process handling with fake executables.
-3. [ ] **Gate: tomorrow's dial check, 2026-12-11 at about 14:45.** The dial change must equal 10 × the radio-count change. Confirm `DIAL_OFFSET_FT3` then. Nothing publishes to Home Assistant before this. The reason is that HA statistics for a `total_increasing` sensor record a permanent jump if the multiplier or offset changes after data starts.
-4. [ ] Create the broker login, deploy to mrteeny, then enable and start the service.
-5. [ ] Check live:
+3. [x] **Gate: tomorrow's dial check, 2026-12-11 at about 14:45.** The dial change must equal 10 × the radio-count change. Confirm `DIAL_OFFSET_FT3` then. Nothing publishes to Home Assistant before this. The reason is that HA statistics for a `total_increasing` sensor record a permanent jump if the multiplier or offset changes after data starts.
+4. [x] Create the broker login, deploy to mrteeny, then enable and start the service.
+5. [x] Check live:
    - the entities appear in HA;
    - the total matches the dials;
    - the health entities read "ok";
@@ -85,7 +85,7 @@ Gas meter ERT ──915 MHz──▶ NESDR dongle ─USB─▶ mrteeny
    - `architecture.md` and `roadmap.md`;
    - `VERSION` 1.0.59 and a `CHANGELOG` entry;
    - lessons, if any come up.
-7. [ ] Branch, PR, merge, and tag `v1.0.59`.
+7. [x] Branch, PR, merge, and tag `v1.0.59`.
 
 ## Out of scope: backlog candidates
 
@@ -119,3 +119,12 @@ Gas meter ERT ──915 MHz──▶ NESDR dongle ─USB─▶ mrteeny
   - Clean SIGTERM shutdown, with no rtl_tcp or rtlamr left running.
 - **Deployed so far:** `deploy.sh` synced the code to `/opt/home-intelligence/gas_collector`, and `rtlamr` is installed at `/usr/local/bin`. The systemd unit is not installed, there is no MQTT login yet, and nothing has been published.
 - **DRY debt (deliberate):** the MQTT setup and the watchdog duplicate `govee_collector`'s. They're backlogged to merge once this has run live, to avoid changing the live govee service in this same change.
+
+## Review (2026-12-11): going live
+
+- **The dial gate passed but was wrong.** Both dial photos had been misread 10× ("1,000,000 PER REV" is the 100,000s digit), so they agreed with each other on 10 ft³/count and a 1,000,000 ft³ offset. The 12/09/2026 Enbridge bill (137 CCF over 26 days, about 5.3 CCF/day, meter index 1782 = ERT count / 100) showed the real calibration: **1 ft³/count, no offset**. The total now matches the bill; the dials read 100,000 ft³ higher. See `tasks/lessons.md`.
+- **What reached HA with the wrong numbers:** the service ran about 2 minutes and published 27,934.4 CCF. It was stopped, every retained `gas_meter/*` and discovery topic was cleared (HA removed the entities), and `statistics_meta` was checked empty: no long-term statistics were recorded. A few history rows with the bad value remain until the recorder's normal 10-day purge.
+- **Broker login:** `gas-collector` added through the Supervisor API (full options object; `govee-collector` and `homeassistant` kept; backup at `~/mosquitto-options-backup-2026-12-11.json` on domus). Mosquitto only picks up new logins on restart, so the add-on was restarted with `ha apps restart core_mosquitto`; govee-collector reconnected within seconds.
+- **Live checks:** HA shows `sensor.gas_meter_total` 1793.44 CCF, the ERT count, status "ok" and problem "off". Killing rtl_tcp made the watchdog restart the pipeline in under a second. govee-collector kept publishing. Load on mrteeny: rtlamr ~20% of one core, rtl_tcp ~4%, the collector ~1%.
+- **Gas rate** derived from the bill (about $1.04/CCF all-in) is recorded in the backlog cost item.
+

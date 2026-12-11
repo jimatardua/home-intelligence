@@ -125,8 +125,9 @@
   meter (~20 ft). Receives the module's unencrypted SCM+ broadcasts
   (~915 MHz) every 15 s to 2 min. Runs `gas_collector` -- see
   `docs/gas-meter.md`.
-- One ERT count is 10 ft³, and the counter reads 1,000,000 ft³ below the
-  dials (calibrated 2026-12-10).
+- One ERT count is 1 ft³, and the counter is the register Enbridge bills
+  from. The mechanical dials read 100,000 ft³ higher (calibrated against the
+  bill, 2026-12-11).
 
 ## Cigar Storage Monitoring
 

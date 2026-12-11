@@ -3,16 +3,18 @@
 Every number that ties the radio module's counter to real gas volume lives
 here, in one place, because HA's long-term statistics for a
 `total_increasing` sensor record a permanent step if any of them changes
-after data starts flowing. Change them only together with a fresh dial
-check (see docs/gas-meter.md, "Calibration").
+after data starts flowing. Change them only together with a fresh check
+against a bill (see docs/gas-meter.md, "Calibration").
 
-Values measured 2026-12-10 (docs/gas-meter.md):
+Calibration, settled 2026-12-11 (docs/gas-meter.md):
 - The ERT on the gas meter is ID 95768604 and broadcasts SCM+.
-- One ERT count is 10 ft³: dials read ~2,789,6xx ft³ while the ERT sent
-  178962, and 178962 × 10 = 1,789,620 -- the lower digits line up.
-- The millions digit differs by one, so the ERT counter sits 1,000,000 ft³
-  below the dials. The offset is applied so the published total matches
-  the dials (and so Enbridge's bills).
+- One ERT count is 1 ft³. The ERT went from 178962 to 179344 overnight
+  (382 ft³ in ~17.5 h, ~5.2 CCF/day); the 12/09/2026 Enbridge bill shows
+  137 CCF over 26 days (~5.3 CCF/day). 10 ft³/count would be 10× the bill.
+- The published total is the ERT register itself, with no offset: the
+  bill's meter reading (1782 CCF on 12/9) is the ERT count / 100, so
+  Enbridge bills from this register. The mechanical dials read exactly
+  100,000 ft³ higher; that difference is deliberately not applied.
 """
 
 from __future__ import annotations
@@ -24,8 +26,7 @@ from dataclasses import dataclass
 FT3_PER_CCF = 100
 
 DEFAULT_METER_ID = 95768604
-DEFAULT_FT3_PER_COUNT = 10
-DEFAULT_DIAL_OFFSET_FT3 = 1_000_000
+DEFAULT_FT3_PER_COUNT = 1
 
 # Rated maximum flow of the Schlumberger 400A diaphragm meter (the "400"),
 # in ft³/hour. Nothing in the house can push more gas than the meter can
@@ -38,7 +39,6 @@ DEFAULT_MAX_FLOW_FT3_PER_HOUR = 400.0
 class MeterConfig:
     meter_id: int = DEFAULT_METER_ID
     ft3_per_count: int = DEFAULT_FT3_PER_COUNT
-    dial_offset_ft3: int = DEFAULT_DIAL_OFFSET_FT3
     max_flow_ft3_per_hour: float = DEFAULT_MAX_FLOW_FT3_PER_HOUR
 
     def __post_init__(self) -> None:
@@ -46,14 +46,12 @@ class MeterConfig:
             raise ValueError(f"meter_id must be positive, got {self.meter_id}")
         if self.ft3_per_count <= 0:
             raise ValueError(f"ft3_per_count must be positive, got {self.ft3_per_count}")
-        if self.dial_offset_ft3 < 0:
-            raise ValueError(f"dial_offset_ft3 must not be negative, got {self.dial_offset_ft3}")
         if self.max_flow_ft3_per_hour <= 0:
             raise ValueError(f"max_flow_ft3_per_hour must be positive, got {self.max_flow_ft3_per_hour}")
 
     def total_ft3(self, consumption_count: int) -> int:
-        """The meter's dial reading, in ft³, for one ERT counter value."""
-        return consumption_count * self.ft3_per_count + self.dial_offset_ft3
+        """The meter's billing register, in ft³, for one ERT counter value."""
+        return consumption_count * self.ft3_per_count
 
     def total_ccf(self, consumption_count: int) -> float:
         """The same reading in CCF (hundreds of ft³), the unit Enbridge bills in."""
@@ -88,5 +86,4 @@ def config_from_env(env: Mapping[str, str]) -> MeterConfig:
     return MeterConfig(
         meter_id=_int_from_env(env, "GAS_METER_ID", DEFAULT_METER_ID),
         ft3_per_count=_int_from_env(env, "GAS_FT3_PER_COUNT", DEFAULT_FT3_PER_COUNT),
-        dial_offset_ft3=_int_from_env(env, "GAS_DIAL_OFFSET_FT3", DEFAULT_DIAL_OFFSET_FT3),
     )

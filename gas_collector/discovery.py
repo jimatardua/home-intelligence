@@ -3,7 +3,7 @@
 Pure functions, no MQTT I/O, so the payloads are unit-testable. Two HA
 devices, following govee_collector's layout:
 
-- **Gas Meter**: the total in CCF (the number on the dials and on
+- **Gas Meter**: the total in CCF (the meter reading printed on
   Enbridge's bills) as a `gas` / `total_increasing` sensor, which is what
   gives it long-term statistics; plus the raw ERT count as a diagnostic.
 - **Gas Collector**: Problem / Status / Seconds Since Last Reading, the

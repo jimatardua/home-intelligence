@@ -30,22 +30,32 @@ neighbours' meters were heard from mrteeny at all.
 
 ## Calibration
 
-| Measured 2026-12-10, about 14:44 | Value |
-|---|---|
-| Dials (1M / 100k / 10k / 1k) | ~2,789,6xx ft³ |
-| ERT counter | 178962 |
+Settled 2026-12-11 against the Enbridge bill for 11/14–12/9/2026:
 
-- **1 count = 10 ft³** (0.1 CCF). 178962 × 10 = 1,789,620, and the
-  `789,6` digits line up with the dials.
-- **Dial offset = +1,000,000 ft³.** The millions digit is one lower on the
-  ERT. The reason is unknown (likely how it was set when installed in 2017);
-  the offset is added so the published total matches the dials and
-  Enbridge's bills.
-- **To confirm (2026-12-11):** photograph the dials again about a day later
-  and check that the dial change is 10 × the counter change.
+| | 2026-12-10 ~14:45 | 2026-12-11 ~08:14 | Change |
+|---|---|---|---|
+| Dials (100k / 10k / 1k / 100 ft³ digits) | 278,96x ft³ | 279,3xx ft³ | ~380 ft³ |
+| ERT counter | 178962 | 179344 | 382 |
 
-All three numbers live in `gas_collector/config.py` and can be overridden with
-`GAS_METER_ID`, `GAS_FT3_PER_COUNT` and `GAS_DIAL_OFFSET_FT3`. **Don't change
+- **1 count = 1 ft³.** 382 ft³ in about 17.5 hours is about 5.2 CCF a day;
+  the bill shows 137 CCF over 26 days, 5.3 CCF a day (0.48 Dth/day).
+- **No offset: the published total is Enbridge's billing register.** The
+  bill's meter reading on 12/9 was 1782 CCF, which is the ERT count / 100
+  (the count reached 178962 the next afternoon after about 7 CCF more).
+  So Enbridge bills from the ERT, and HA's total matches the bill. The
+  mechanical dials read exactly 100,000 ft³ (1,000 CCF) higher than the
+  ERT; that is deliberately not applied.
+- **How the first attempt went wrong.** The dial labelled "1,000,000 PER
+  REV" was first read as the millions digit, but each digit on it is a tenth
+  of a revolution, 100,000 ft³. That made every dial reading 10× too high and
+  gave "10 ft³ per count with a 1,000,000 ft³ offset". A second dial photo
+  could not catch it, because the same misreading scaled both days equally.
+  Only the bill's usage rate, an independent number, exposed it. The
+  collector ran for about two minutes with the wrong numbers on 2026-12-11.
+  The retained MQTT messages were cleared before HA compiled any statistics.
+
+Both numbers live in `gas_collector/config.py` and can be overridden with
+`GAS_METER_ID` and `GAS_FT3_PER_COUNT`. **Don't change
 them once Home Assistant has data:** HA's long-term statistics for a
 `total_increasing` sensor would record the change as a permanent spike or a
 meter reset.
@@ -63,7 +73,7 @@ gas-collector.service on mrteeny (python3 -m gas_collector)
 
 | Module | Role |
 |---|---|
-| `config.py` | Meter ID, ft³ per count, dial offset, rated flow; unit conversion |
+| `config.py` | Meter ID, ft³ per count, rated flow; unit conversion |
 | `parse.py` | rtlamr JSON line → `Reading`. Drops other meters without logging them |
 | `validate.py` | Holds back a decrease or a rise faster than 400 ft³/h until the next reading confirms it |
 | `health.py` | Stall watchdog: ok / stale / stuck |
@@ -75,7 +85,7 @@ gas-collector.service on mrteeny (python3 -m gas_collector)
 
 | Device | Entity | Notes |
 |---|---|---|
-| Gas Meter | Total | CCF, `device_class: gas`, `state_class: total_increasing`; matches the dials |
+| Gas Meter | Total | CCF, `device_class: gas`, `state_class: total_increasing`; matches the meter reading on Enbridge's bills |
 | Gas Meter | ERT Count | Diagnostic; the raw counter, no statistics |
 | Gas Collector | Problem | On when status isn't `ok` |
 | Gas Collector | Status | `ok` / `stale` / `stuck` |

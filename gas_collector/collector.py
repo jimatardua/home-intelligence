@@ -174,10 +174,9 @@ def _raise_system_exit(signum, frame) -> None:
 def run(dry_run: bool = False) -> None:
     config = config_from_env(os.environ)
     LOGGER.info(
-        "Gas collector for meter %d: %d ft³/count, dial offset %d ft³",
+        "Gas collector for meter %d: %d ft³/count",
         config.meter_id,
         config.ft3_per_count,
-        config.dial_offset_ft3,
     )
     signal.signal(signal.SIGTERM, _raise_system_exit)
 

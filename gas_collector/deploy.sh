@@ -58,7 +58,7 @@ docs/gas-meter.md -- the add-on's options endpoint is a FULL replace), then:
 
 --- 3. systemd unit -----------------------------------------------------------
 
-Only once the dial check has confirmed the calibration (docs/gas-meter.md):
+Only once the calibration has been checked against a bill (docs/gas-meter.md):
 HA's statistics keep whatever is published first.
 
 sudo cp /opt/home-intelligence/gas_collector/systemd/gas-collector.service /etc/systemd/system/

@@ -4,7 +4,7 @@ from gas_collector.config import MeterConfig
 from gas_collector.parse import Reading
 from gas_collector.validate import ValidatorState, Verdict, apply_reading, is_plausible_successor
 
-CONFIG = MeterConfig()  # 400 ft³/h, 10 ft³/count -> 40 counts/hour max
+CONFIG = MeterConfig()  # 400 ft³/h, 1 ft³/count -> 400 counts/hour max
 
 
 def _feed(readings: list[Reading]) -> tuple[ValidatorState, list[Verdict]]:
@@ -45,12 +45,19 @@ def test_increase_at_the_rated_flow_limit_is_accepted():
     assert verdicts[-1] is Verdict.ACCEPTED
 
 
+def test_increase_at_the_rated_flow_is_accepted():
+    # 400 ft³ in an hour, +1 for quantization: the largest plausible step.
+    _, verdicts = _feed([Reading(100, 0.0), Reading(501, 3600.0)])
+
+    assert verdicts[-1] is Verdict.ACCEPTED
+
+
 def test_increase_beyond_the_rated_flow_is_held():
-    state, verdicts = _feed([Reading(100, 0.0), Reading(142, 3600.0)])
+    state, verdicts = _feed([Reading(100, 0.0), Reading(502, 3600.0)])
 
     assert verdicts[-1] is Verdict.HELD
     assert state.accepted == Reading(100, 0.0)
-    assert state.held == Reading(142, 3600.0)
+    assert state.held == Reading(502, 3600.0)
 
 
 def test_a_decrease_is_held():
@@ -87,8 +94,8 @@ def test_two_different_glitches_in_a_row_do_not_confirm_each_other():
 
 
 def test_a_long_gap_allows_a_proportionally_larger_increase():
-    # Collector down for 10 hours with the furnace running: up to 401 counts.
-    _, verdicts = _feed([Reading(100, 0.0), Reading(450, 36_000.0)])
+    # Collector down for 10 hours with the furnace running: up to 4001 counts.
+    _, verdicts = _feed([Reading(100, 0.0), Reading(3_500, 36_000.0)])
 
     assert verdicts[-1] is Verdict.ACCEPTED
 

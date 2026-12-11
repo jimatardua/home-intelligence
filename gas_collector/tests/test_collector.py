@@ -24,10 +24,10 @@ def _fresh_state() -> CollectorState:
     return CollectorState(validator=ValidatorState(), watchdog=WatchdogState(last_reading_at=START))
 
 
-def test_state_payload_matches_the_dials():
+def test_state_payload_is_the_billing_register():
     assert json.loads(build_state_payload(178962, CONFIG)) == {
-        "total_ccf": 27896.2,
-        "total_ft3": 2_789_620,
+        "total_ccf": 1789.62,
+        "total_ft3": 178_962,
         "consumption_count": 178962,
     }
 

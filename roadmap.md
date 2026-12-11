@@ -104,11 +104,11 @@ Energy
   `rocky_mountain_power:energy_consumption`, selectable as an Energy
   Dashboard "Grid consumption" source, with a parallel raw-JSON archive on
   disk per architecture.md's "don't discard historical data" principle.
-- Gas usage -- in progress: Enbridge Gas Utah has no API and only monthly
+- Gas usage -- live: Enbridge Gas Utah has no API and only monthly
   reads, so `gas_collector/` reads the meter's own Itron ERT radio
   broadcasts with an RTL-SDR dongle on mrteeny (rtlamr) and publishes the
-  total in CCF to HA over MQTT. Built and bench-tested 2026-12-10; goes
-  live after a second dial check confirms the calibration. See
+  total in CCF to HA over MQTT. Built 2026-12-10, calibrated against the
+  Enbridge bill and live 2026-12-11. See
   `docs/gas-meter.md`.
 - Emporia Vue
 - Physical outdoor weather sensor (e.g. Eve Weather, Matter-over-Thread) --
