@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.65] - 2026-12-11
+- Add `docs/ha-core-upgrade-plan.md`: a read-only survey of domus (versions, integrations, custom components, backups), the release notes for 2026.8 through 2026.12 checked against them, and a staged upgrade plan to core 2026.12.2 with a check list and rollback steps. Nothing on domus was changed. Corrects the roadmap's backup note: there is no NFS mount, and the off-box copy comes from lenny's rsnapshot.
+
 ## [1.0.64] - 2026-12-11
 - Cars page: compare each month's charging with what the same miles would have cost in a gas car (a 2025 BMW 530i xDrive on premium for Jim's Tesla, a 2023 RAV4 AWD on regular for Irina's; Salt Lake City pump prices, hand-maintained in `cars_dashboard/gas.py`). Cost per mile now uses only the charging in the span the miles cover, so a month where odometer history starts partway through no longer sets a whole month's cost against part of a month's miles. The monthly table's Efficiency column is renamed Charging efficiency.
 

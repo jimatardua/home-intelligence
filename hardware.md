@@ -17,7 +17,9 @@
 - Debian 12 Bookworm (bare metal, not a VM)
 - 458GB USB drive
 - 192.168.128.20 / domus.ardua.lan
-- HA Supervised 4.0.1, machine type raspberrypi4-64
+- HA Supervised 4.0.1, machine type raspberrypi4-64. As of 2026-12-11:
+  core 2026.7.2, Supervisor 2026.12.2 (auto-updates), Debian 12.15, Docker
+  29.10.0. The core upgrade plan is in docs/ha-core-upgrade-plan.md
 - Installed with `BYPASS_OS_CHECK=true` — installer wants Debian 13; Debian 12
   works in practice but this is unsupported. Revisit before any Supervisor
   major-version update; do not assume auto-updates are safe unattended.
