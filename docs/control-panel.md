@@ -147,6 +147,19 @@ fetch/status-text/pending-class block -- both cards are "POST an action,
 show a transient Sent./Failed status" with no live state to track,
 unlike the thermostat card.
 
+## Tire rotation endpoint (for the home dashboard)
+
+`POST /control/api/tire-rotation/<car>` (`jim` or `irina`) is not a control
+panel button: it backs the home dashboard's tire-rotation buttons
+(`docs/tire-rotation.md`). It lives here because this is the one backend
+the pages already have for changing anything, behind the same
+`/control/api/` proxy. Unlike every other route it never calls HA's API or
+uses `HA_TOKEN`: it reads the recorder database read-only for the car's
+odometer and writes `/opt/home-intelligence/data/tire_rotations.json`
+(the service already runs as `jramsey`, which owns both). The rules are in
+`tire_rotation.rotations.log_rotation_now()`; it refuses (409) a car that
+isn't due, so it can't log the same rotation twice.
+
 ## Architecture
 
 ```

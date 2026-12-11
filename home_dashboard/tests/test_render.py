@@ -27,6 +27,7 @@ from home_dashboard.render import (
 
 from utilities_dashboard.summary import GasNow
 from site_shared.battery import STATUS_LOW, STATUS_NOT_REPORTING, STATUS_OK, BatteryStatus
+from tire_rotation.rotations import SEVERITY_CAUTION, SEVERITY_WARN
 
 TZ = ZoneInfo("America/Denver")
 
@@ -253,11 +254,43 @@ def test_data_json_with_no_batteries_at_all_is_an_empty_strip_not_an_error():
     assert data["battery_alert"] is None
 
 
+def test_data_json_tire_alert_and_buttons_are_empty_by_default():
+    data = json.loads(render_data_json(_minimal_context()))
+    assert data["tire_alert"] is None
+    assert data["tire_buttons"] == []
+
+
+def test_data_json_carries_tire_buttons_and_alert_beside_the_battery_alert():
+    button = {"car": "irina", "label": "Irina's Tesla", "severity": SEVERITY_CAUTION, "sub": "420 mi to go", "odometer_mi": 39032.0}
+    ctx = replace(
+        _minimal_context(),
+        batteries=[BatteryStatus("Drybox", 17.0, STATUS_LOW)],
+        tire_alert=(SEVERITY_WARN, "Tire rotation log unreadable"),
+        tire_buttons=[button],
+    )
+
+    data = json.loads(render_data_json(ctx))
+
+    assert data["tire_buttons"] == [button]
+    assert data["tire_alert"] == {"severity": SEVERITY_WARN, "text": "Tire rotation log unreadable"}
+    assert data["battery_alert"] == {"severity": "low", "text": "Replace Drybox batteries"}
+
+
+def test_html_has_tire_buttons_with_both_colors_and_a_two_tap_post():
+    html = render_html(_minimal_context())
+
+    assert f".tire-btn.{SEVERITY_CAUTION}" in html
+    assert f".tire-btn.{SEVERITY_WARN}" in html
+    assert f".tire-msg.{SEVERITY_WARN}" in html
+    assert "Tap again to log" in html
+    assert "'/control/api/tire-rotation/' + encodeURIComponent(b.car), {{method: 'POST'}}".replace("{{", "{").replace("}}", "}") in html
+    assert "renderStrip(d.batteries, d.battery_alert, d.tire_alert, d.tire_buttons)" in html
+
+
 def test_html_has_the_battery_strip_and_styles_for_both_alert_states():
     html = render_html(_minimal_context())
 
     assert 'id="battery-strip"' in html
-    assert "renderBatteries(d.batteries, d.battery_alert)" in html
     # The CSS class names are the status strings themselves, so the page
     # can't drift from site_shared.battery's vocabulary.
     assert f".battery-item.{STATUS_LOW}" in html

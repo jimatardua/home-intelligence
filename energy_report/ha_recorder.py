@@ -326,6 +326,34 @@ def get_last_numeric_reading(conn: sqlite3.Connection, entity_id: str, now: date
     return LastNumericReading(value=value, gap_seconds=gap_seconds)
 
 
+def get_last_numeric_value_at_or_before(
+    conn: sqlite3.Connection, entity_id: str, at: datetime
+) -> tuple[float, datetime] | None:
+    """The last real number `entity_id` recorded at or before `at`, and when.
+
+    Unlike _numeric_value_at_or_before(), which answers None if the state
+    in force at `at` happened to be "unknown" (e.g. right after an
+    integration reload), this skips gap rows and keeps looking back. The
+    timestamp comes back too, so a caller can show how old the value is.
+    None when there's no numeric row at or before `at` at all.
+    """
+    metadata_id = _metadata_id(conn, entity_id)
+    if metadata_id is None:
+        return None
+    placeholders = ",".join("?" for _ in _GAP_STATES)
+    rows = conn.execute(
+        f"SELECT state, last_updated_ts FROM states WHERE metadata_id = ? AND last_updated_ts <= ? "
+        f"AND lower(state) NOT IN ({placeholders}) ORDER BY last_updated_ts DESC",
+        (metadata_id, at.timestamp(), *sorted(_GAP_STATES)),
+    )
+    for state, ts in rows:
+        try:
+            return float(state), _to_local(ts)
+        except ValueError:
+            continue  # a non-numeric, non-gap state: keep looking back
+    return None
+
+
 def get_latest_attributes(conn: sqlite3.Connection, entity_id: str) -> dict:
     """The most recent full attributes dict for any entity, or {}.
 

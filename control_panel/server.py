@@ -10,9 +10,15 @@ HA-returned-an-error are kept distinct.
 
 from __future__ import annotations
 
+import sqlite3
+from datetime import datetime
+
 from flask import Flask, jsonify, request
 
 from control_panel import ha_client
+from energy_report.archive_loader import LOCAL_TZ
+from energy_report.ha_recorder import open_recorder_db
+from tire_rotation import rotations as tire_rotations
 from control_panel.const import (
     ALEXA_ENTITY,
     CLIMATE_ENTITY,
@@ -131,6 +137,36 @@ def control_speaker(action: str):
     except (ha_client.HomeAssistantUnreachable, ha_client.HomeAssistantError) as err:
         return _error_response(err)
     return jsonify({"ok": True})
+
+
+# Why tire rotations are logged here: this is the dashboards' one backend
+# that changes anything, already behind ha-proxy at /control/api/. Unlike
+# the routes above it never talks to HA's API -- it reads the recorder DB
+# (read-only) for the odometer and writes the rotation log.
+TIRE_ROTATION_REFUSED_STATUS = {"unknown_car": 404, "no_odometer": 409, "not_due": 409, "duplicate": 409}
+
+
+@app.route("/control/api/tire-rotation/<car>", methods=["POST"])
+def log_tire_rotation(car: str):
+    """The home dashboard's tire button: records the car's current
+    odometer as today's rotation. See tire_rotation.rotations.log_rotation_now
+    for the checks."""
+    conn = None
+    try:
+        conn = open_recorder_db(tire_rotations.DEFAULT_DB_PATH)  # raises at once if missing
+        rotation = tire_rotations.log_rotation_now(
+            conn, tire_rotations.DEFAULT_LOG_PATH, car, datetime.now(LOCAL_TZ)
+        )
+    except tire_rotations.RotationRefused as err:
+        return jsonify({"error": err.code, "message": str(err)}), TIRE_ROTATION_REFUSED_STATUS[err.code]
+    except tire_rotations.RotationLogError as err:
+        return jsonify({"error": "log_error", "message": str(err)}), 500
+    except sqlite3.Error as err:
+        return jsonify({"error": "recorder_unavailable", "message": str(err)}), 503
+    finally:
+        if conn is not None:
+            conn.close()
+    return jsonify({"ok": True, "rotation": rotation.as_dict()})
 
 
 if __name__ == "__main__":
