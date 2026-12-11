@@ -16,4 +16,3 @@
 - [2026-12-11] The Sensus `meter_odometer` sensor is labelled CCF but reads ft³ (bill: 78 CCF on 12/8; sensor 7,986.77); fix the unit in the integration (docs/utilities-dashboard.md) (status: open)
 - [2026-12-11] Add RMP taxes to the Utilities page's electricity cost from a real RMP bill (status: open)
 - [2026-12-11] Re-derive gas_tariff.py and slc_tariff.py from each new Enbridge/SLC bill (Enbridge gas cost is quarterly; SLC sewer units reset each July from Dec-Feb use) (status: open)
-- [2026-12-11] Log Jim's Tesla's baseline tire rotation (rotated 2026-12-10): double-tap its red button on the home dashboard. Irina's is logged (33,202.0 mi, 2026-12-11) (status: next)

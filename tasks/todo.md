@@ -33,7 +33,7 @@ Tell the household when either Tesla is due for a tire rotation, from the cars' 
 - [x] Tests for all of the above; full suite green
 - [x] Docs: `docs/home-dashboard.md` section, `docs/tire-rotation.md`, deploy script, VERSION 1.0.62, CHANGELOG
 - [x] Deploy `energy_report`, `tire_rotation`, `home_dashboard` to domus; verify the page live
-- [ ] Log Irina's rotation (when she's back) and Jim's (first reading this afternoon)
+- [x] Log Irina's rotation (CLI, 33,202.0 mi at the shop, 13:24) and Jim's (dashboard button, 7,320.3 mi)
 
 ## Failure modes and safeguards
 
