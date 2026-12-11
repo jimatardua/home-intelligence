@@ -46,6 +46,7 @@ from tire_rotation.rotations import (
     log_error_alert,
     read_statuses,
     tire_alert_message,
+    tire_buttons,
 )
 from utilities_dashboard.summary import gas_now
 
@@ -95,16 +96,18 @@ def get_batteries(conn, now_local: dt_module.datetime) -> list[BatteryStatus]:
     ]
 
 
-def get_tire_alert(conn, log_path: Path, now_local: dt_module.datetime) -> tuple[str, str] | None:
-    """The strip's tire-rotation line, or None. A damaged log is reported,
-    never treated as "nothing logged" (which would itself nag) or allowed to
-    take the whole dashboard down."""
+def get_tire_strip(conn, log_path: Path, now_local: dt_module.datetime) -> tuple[tuple[str, str] | None, list[dict]]:
+    """(text alert, buttons) for the strip's tire-rotation part. A damaged
+    log becomes a visible message with no buttons -- never "nothing
+    logged" (which would offer buttons on bad data) and never an exception
+    that takes the whole dashboard down."""
     try:
         rotations = load_rotations(log_path)
     except RotationLogError as exc:
         print(f"tire rotation log: {exc}", file=sys.stderr)
-        return log_error_alert()
-    return tire_alert_message(read_statuses(conn, rotations, now_local))
+        return log_error_alert(), []
+    statuses = read_statuses(conn, rotations, now_local)
+    return tire_alert_message(statuses), tire_buttons(statuses)
 
 
 def _build_context(db_path: Path, output_dir: Path, tire_log: Path = TIRE_LOG_PATH) -> DashboardContext:
@@ -143,7 +146,7 @@ def _build_context(db_path: Path, output_dir: Path, tire_log: Path = TIRE_LOG_PA
     ]
     carport_temp_f = get_current_carport_temp(conn)
     gas = gas_now(conn, now_local)
-    tire_alert = get_tire_alert(conn, tire_log, now_local)
+    tire_alert, tire_buttons_ = get_tire_strip(conn, tire_log, now_local)
 
     return DashboardContext(
         generated_at=now_local,
@@ -167,6 +170,7 @@ def _build_context(db_path: Path, output_dir: Path, tire_log: Path = TIRE_LOG_PA
         carport_temp_f=carport_temp_f,
         gas=gas,
         tire_alert=tire_alert,
+        tire_buttons=tire_buttons_,
     )
 
 

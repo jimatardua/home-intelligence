@@ -2,8 +2,10 @@
 
 Two inputs: a small hand-maintained log of past rotations (car, date,
 odometer), and each car's live odometer from Home Assistant's Tesla Fleet
-integration. The output is one line for the home dashboard's bottom strip,
-or nothing when no car is close to due. See docs/tire-rotation.md.
+integration. The output is a button per car that's due, for the home
+dashboard's bottom strip; pressing one records the car's current odometer
+(log_rotation_now, via the control panel's backend). See
+docs/tire-rotation.md.
 
 Why a log file rather than inferring rotations from the data: nothing the
 car reports changes when its tires are rotated, so the only record is the
@@ -14,7 +16,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 
@@ -48,6 +50,7 @@ DUE_SOON_MI = 500
 # Outside every package directory that deploy.sh rsyncs with --delete, so
 # no deploy can ever remove it.
 DEFAULT_LOG_PATH = Path("/opt/home-intelligence/data/tire_rotations.json")
+DEFAULT_DB_PATH = Path("/var/lib/homeassistant/homeassistant/home-assistant_v2.db")
 
 STATUS_OK = "ok"
 STATUS_DUE_SOON = "due_soon"
@@ -127,23 +130,26 @@ class CarRotationStatus:
     status: str
     miles_since: float | None = None  # since the last logged rotation
     miles_remaining: float | None = None  # negative once overdue
+    odometer_mi: float | None = None  # the reading this was decided from
+    car: str = ""  # CARS key; set by read_statuses()
 
 
 def classify(label: str, last_rotation: Rotation | None, odometer_mi: float | None) -> CarRotationStatus:
     """Pure decision for one car.
 
-    No odometer reading is "no_odometer", which stays quiet on the strip:
-    the car simply hasn't reported since its sensor was enabled. An odometer
-    *below* the logged reading can't happen in reality, so it's reported as
-    a log problem rather than shown as negative miles.
+    Nothing logged is "not_logged" -- treated as due (there's no baseline,
+    so as far as this knows the car has never been rotated). No odometer
+    reading is "no_odometer": the car hasn't reported since its sensor was
+    enabled. An odometer *below* the logged reading can't happen in
+    reality, so it's reported as a log problem rather than negative miles.
     """
     if last_rotation is None:
-        return CarRotationStatus(label, STATUS_NOT_LOGGED)
+        return CarRotationStatus(label, STATUS_NOT_LOGGED, odometer_mi=odometer_mi)
     if odometer_mi is None:
         return CarRotationStatus(label, STATUS_NO_ODOMETER)
     since = odometer_mi - last_rotation.odometer_mi
     if since < 0:
-        return CarRotationStatus(label, STATUS_LOG_MISMATCH, miles_since=since)
+        return CarRotationStatus(label, STATUS_LOG_MISMATCH, miles_since=since, odometer_mi=odometer_mi)
     remaining = ROTATION_INTERVAL_MI - since
     if remaining <= 0:
         status = STATUS_OVERDUE
@@ -151,7 +157,7 @@ def classify(label: str, last_rotation: Rotation | None, odometer_mi: float | No
         status = STATUS_DUE_SOON
     else:
         status = STATUS_OK
-    return CarRotationStatus(label, status, miles_since=since, miles_remaining=remaining)
+    return CarRotationStatus(label, status, miles_since=since, miles_remaining=remaining, odometer_mi=odometer_mi)
 
 
 def latest_rotation(rotations: list[Rotation], car_key: str) -> Rotation | None:
@@ -161,61 +167,62 @@ def latest_rotation(rotations: list[Rotation], car_key: str) -> Rotation | None:
     return max(mine, key=lambda r: (r.on, r.odometer_mi), default=None)
 
 
-def read_statuses(conn: sqlite3.Connection, rotations: list[Rotation], now: datetime) -> list[CarRotationStatus]:
-    """Every car's status, in CARS order.
-
-    Uses the last *numeric* odometer state, so the "unknown" HA records
+def current_odometer(conn: sqlite3.Connection, car: Car, now: datetime) -> float | None:
+    """The car's last *numeric* odometer state, so the "unknown" HA records
     after every Tesla Fleet reload is never mistaken for a reading, and a
-    sleeping car keeps its last (still correct: it isn't moving) number.
-    """
-    return [
-        classify(
-            car.label,
-            latest_rotation(rotations, car.key),
-            get_last_numeric_reading(conn, car.odometer_entity, now).value,
+    sleeping car keeps its last (still correct: it isn't moving) number."""
+    return get_last_numeric_reading(conn, car.odometer_entity, now).value
+
+
+def read_status(conn: sqlite3.Connection, rotations: list[Rotation], car: Car, now: datetime) -> CarRotationStatus:
+    status = classify(car.label, latest_rotation(rotations, car.key), current_odometer(conn, car, now))
+    return replace(status, car=car.key)
+
+
+def read_statuses(conn: sqlite3.Connection, rotations: list[Rotation], now: datetime) -> list[CarRotationStatus]:
+    """Every car's status, in CARS order."""
+    return [read_status(conn, rotations, car, now) for car in CARS.values()]
+
+
+# --- the dashboard's buttons ---------------------------------------------------
+
+# A car gets a button in exactly these states, and only once it has an
+# odometer reading: pressing the button records that reading.
+BUTTON_STATUSES = frozenset({STATUS_DUE_SOON, STATUS_OVERDUE, STATUS_NOT_LOGGED})
+
+
+def has_button(s: CarRotationStatus) -> bool:
+    return s.status in BUTTON_STATUSES and s.odometer_mi is not None
+
+
+def tire_buttons(statuses: list[CarRotationStatus]) -> list[dict]:
+    """One button per car that needs a rotation, in CARS order: title is
+    the car, sub-line the miles to go / overdue. Yellow (caution) while
+    still to go, red (warn) once overdue or with nothing logged."""
+    buttons = []
+    for s in statuses:
+        if not has_button(s):
+            continue
+        if s.status == STATUS_DUE_SOON:
+            severity, sub = SEVERITY_CAUTION, f"{_miles(_remaining(s))} to go"
+        elif s.status == STATUS_OVERDUE:
+            severity, sub = SEVERITY_WARN, f"{_miles(-_remaining(s))} overdue"
+        else:
+            severity, sub = SEVERITY_WARN, "No rotation logged"
+        buttons.append(
+            {"car": s.car, "label": s.label, "severity": severity, "sub": sub, "odometer_mi": s.odometer_mi}
         )
-        for car in CARS.values()
-    ]
+    return buttons
 
 
 def tire_alert_message(statuses: list[CarRotationStatus]) -> tuple[str, str] | None:
-    """(severity, text) for the strip, or None when nothing needs doing.
-
-    Up to three groups, worst first: a log mismatch, then "Rotate tires:"
-    with each due car (overdue before due soon), then "Log tire rotation:"
-    with each car that has nothing logged. The severity is the worst one
-    present. ok and no_odometer cars say nothing.
-
-    Grouped so each verb appears once: the strip shares its row with four
-    battery readouts, which leaves roughly 75 characters on the kitchen
-    iPad before the text wraps.
-    """
+    """(severity, text) for the strip, or None. Only for what a button
+    can't fix: a car whose odometer reads below its logged rotation (almost
+    always a typo in the log)."""
     mismatch = [s.label for s in statuses if s.status == STATUS_LOG_MISMATCH]
-    overdue = [s for s in statuses if s.status == STATUS_OVERDUE]
-    due_soon = [s for s in statuses if s.status == STATUS_DUE_SOON]
-    not_logged = [s.label for s in statuses if s.status == STATUS_NOT_LOGGED]
-
-    groups: list[str] = []
-    if mismatch:
-        groups.append(f"Check tire log: {_join(mismatch)} odometer below it")
-    rotate = [f"{s.label} {_miles(-_remaining(s))} overdue" for s in overdue]
-    rotate += [f"{s.label} in {_miles(_remaining(s))}" for s in due_soon]
-    if rotate:
-        groups.append("Rotate tires: " + " · ".join(rotate))
-    if not_logged:
-        groups.append("Log tire rotation: " + _join(not_logged))
-    if not groups:
+    if not mismatch:
         return None
-    severity = SEVERITY_WARN if (mismatch or overdue) else SEVERITY_CAUTION
-    return severity, " · ".join(groups)
-
-
-def _remaining(s: CarRotationStatus) -> float:
-    return s.miles_remaining if s.miles_remaining is not None else 0.0
-
-
-def _join(labels: list[str]) -> str:
-    return ", ".join(labels)
+    return SEVERITY_WARN, f"Check tire log: {', '.join(mismatch)} odometer below it"
 
 
 def log_error_alert() -> tuple[str, str]:
@@ -223,5 +230,58 @@ def log_error_alert() -> tuple[str, str]:
     return SEVERITY_WARN, "Tire rotation log unreadable"
 
 
+def _remaining(s: CarRotationStatus) -> float:
+    return s.miles_remaining if s.miles_remaining is not None else 0.0
+
+
 def _miles(value: float) -> str:
     return f"{max(0.0, value):,.0f} mi"
+
+
+# --- recording a rotation ------------------------------------------------------
+
+
+class RotationRefused(Exception):
+    """A rotation wasn't recorded, for a reason the person needs to see.
+    `code` is a short machine-readable reason for the HTTP API."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def record_rotation(log_path: Path, rotations: list[Rotation], new: Rotation, replace_existing: bool) -> list[Rotation]:
+    """The log with `new` added and saved; refuses a second entry for the
+    same car and date unless `replace_existing`."""
+    same_day = [r for r in rotations if r.car == new.car and r.on == new.on]
+    if same_day and not replace_existing:
+        raise RotationRefused(
+            "duplicate",
+            f"{CARS[new.car].label} already has a rotation logged on {new.on} "
+            f"at {same_day[0].odometer_mi:,.1f} mi; pass --replace to overwrite it",
+        )
+    updated = [r for r in rotations if not (r.car == new.car and r.on == new.on)] + [new]
+    save_rotations(log_path, updated)
+    return updated
+
+
+def log_rotation_now(conn: sqlite3.Connection, log_path: Path, car_key: str, now: datetime) -> Rotation:
+    """What the dashboard button does: record the car's current odometer
+    as today's rotation.
+
+    Re-checks on the server that the car really has a button right now, so
+    a page left open from before (or a second device) can't log again:
+    once logged, the car is "ok" and this refuses.
+    """
+    car = CARS.get(car_key)
+    if car is None:
+        raise RotationRefused("unknown_car", f"unknown car {car_key!r}")
+    rotations = load_rotations(log_path)  # RotationLogError propagates
+    status = read_status(conn, rotations, car, now)
+    if status.odometer_mi is None:
+        raise RotationRefused("no_odometer", f"{car.label} hasn't reported an odometer reading yet")
+    if status.status not in BUTTON_STATUSES:
+        raise RotationRefused("not_due", f"{car.label} isn't due for a rotation (status: {status.status})")
+    new = Rotation(car.key, now.date(), status.odometer_mi, "logged from the dashboard")
+    record_rotation(log_path, rotations, new, replace_existing=False)
+    return new

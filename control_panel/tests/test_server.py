@@ -260,3 +260,86 @@ def test_speaker_ha_error_returns_502(client):
 
     assert resp.status_code == 502
     assert resp.get_json()["error"] == "ha_error"
+
+
+# --- POST /control/api/tire-rotation/<car> ------------------------------------
+# The logic is tested in tire_rotation; these check the HTTP mapping.
+
+import json as _json  # noqa: E402
+import sqlite3  # noqa: E402
+from datetime import datetime, timedelta  # noqa: E402
+
+from tire_rotation import rotations as tire_rotations  # noqa: E402
+
+
+@pytest.fixture
+def tire_env(tmp_path, monkeypatch):
+    db = tmp_path / "ha.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id TEXT)")
+    conn.execute("CREATE TABLE states (metadata_id INTEGER, state TEXT, last_updated_ts REAL, attributes_id INTEGER)")
+    conn.execute("INSERT INTO states_meta VALUES (1, ?)", (tire_rotations.CARS["jim"].odometer_entity,))
+    conn.execute(
+        "INSERT INTO states (metadata_id, state, last_updated_ts) VALUES (1, '41234.5', ?)",
+        ((datetime.now() - timedelta(minutes=5)).timestamp(),),
+    )
+    conn.commit()
+    conn.close()
+    log = tmp_path / "data" / "tire_rotations.json"
+    monkeypatch.setattr(tire_rotations, "DEFAULT_DB_PATH", db)
+    monkeypatch.setattr(tire_rotations, "DEFAULT_LOG_PATH", log)
+    return log
+
+
+def test_tire_rotation_logs_the_current_odometer(client, tire_env):
+    resp = client.post("/control/api/tire-rotation/jim")
+
+    assert resp.status_code == 200
+    assert resp.get_json()["rotation"]["odometer_mi"] == 41234.5
+    assert _json.loads(tire_env.read_text())["rotations"][0]["car"] == "jim"
+
+
+def test_tire_rotation_second_press_is_refused_not_logged_twice(client, tire_env):
+    client.post("/control/api/tire-rotation/jim")
+
+    resp = client.post("/control/api/tire-rotation/jim")
+
+    assert resp.status_code == 409
+    assert resp.get_json()["error"] == "not_due"
+    assert len(_json.loads(tire_env.read_text())["rotations"]) == 1
+
+
+def test_tire_rotation_without_an_odometer_is_409(client, tire_env):
+    resp = client.post("/control/api/tire-rotation/irina")
+
+    assert resp.status_code == 409
+    assert resp.get_json()["error"] == "no_odometer"
+
+
+def test_tire_rotation_unknown_car_is_404(client, tire_env):
+    assert client.post("/control/api/tire-rotation/bob").status_code == 404
+
+
+def test_tire_rotation_damaged_log_is_a_json_500(client, tire_env):
+    tire_env.parent.mkdir(parents=True, exist_ok=True)
+    tire_env.write_text("{oops")
+
+    resp = client.post("/control/api/tire-rotation/jim")
+
+    assert resp.status_code == 500
+    assert resp.get_json()["error"] == "log_error"
+    assert tire_env.read_text() == "{oops"
+
+
+def test_tire_rotation_missing_recorder_is_a_json_503(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(tire_rotations, "DEFAULT_DB_PATH", tmp_path / "nope.db")
+    monkeypatch.setattr(tire_rotations, "DEFAULT_LOG_PATH", tmp_path / "log.json")
+
+    resp = client.post("/control/api/tire-rotation/jim")
+
+    assert resp.status_code == 503
+    assert resp.get_json()["error"] == "recorder_unavailable"
+
+
+def test_tire_rotation_is_post_only(client, tire_env):
+    assert client.get("/control/api/tire-rotation/jim").status_code == 405

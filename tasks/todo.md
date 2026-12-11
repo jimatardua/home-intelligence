@@ -53,3 +53,13 @@ Deployed 2026-12-11 (`energy_report`, `tire_rotation`, `home_dashboard`); all pa
 - Live page at 1024×768 (the kitchen iPad): the first wording ("Log the last tire rotation for Jim's Tesla · Log the last tire rotation for Irina's Tesla") wrapped to two lines. Regrouped so each verb appears once ("Rotate tires: A 120 mi overdue · B in 300 mi"); the worst realistic case now fits one line, with a test guarding the length.
 - `energy_report/generate_report.py` re-synced on deploy: an mtime difference only (content unchanged since v1.0.60); energy report cron still writing normally.
 - Left: log both rotations (Irina's after today's shop visit; Jim's from its first odometer reading when it's home). Strip says "Log tire rotation: Jim's Tesla, Irina's Tesla" until then.
+
+## Follow-up: buttons instead of text (2026-12-11, Jim's request)
+
+Jim asked for a button per due car (title = car, sub-line = miles to go/overdue; yellow before due, red after) that records the current mileage when pressed and disappears. Decided with Jim: two taps to log (wall-mounted touch screen); a car with nothing logged counts as overdue (red, "No rotation logged" rather than an invented number).
+
+- [x] `rotations.py`: `tire_buttons()`, `log_rotation_now()` (server re-checks the car is due), `record_rotation()` shared with the CLI; text alert now only for log problems
+- [x] `control_panel/server.py`: `POST /control/api/tire-rotation/<car>` (404/409/500/503 as JSON)
+- [x] `home_dashboard`: `tire_buttons` in data.json; `renderStrip()` draws buttons with the two-tap confirm and hides a logged car until data.json catches up
+- [x] Tests (tire_rotation 47, control_panel 55, home_dashboard 87; every other suite unchanged and green), docs
+- [x] Deploy (+ `systemctl restart control-panel`), verify on the live page: thermostat route still 200; public POST for an unknown car -> 404 JSON through ha-proxy; Jim's red "No rotation logged" button (odometer 7,320 mi) at 1024×768; first tap arms ("Tap again to log / 7,320 mi") and reverts after 5 s without writing the log

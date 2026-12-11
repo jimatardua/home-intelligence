@@ -23,13 +23,17 @@ from tire_rotation.rotations import (
     CarRotationStatus,
     Rotation,
     RotationLogError,
+    RotationRefused,
     classify,
     latest_rotation,
     load_rotations,
     log_error_alert,
+    log_rotation_now,
     read_statuses,
+    record_rotation,
     save_rotations,
     tire_alert_message,
+    tire_buttons,
 )
 
 from .conftest import NOW
@@ -118,7 +122,7 @@ def test_classify_thresholds():
 def test_classify_reports_miles_since_and_remaining():
     s = classify("X", _rot(odo=10000), 15900)
 
-    assert s == CarRotationStatus("X", STATUS_DUE_SOON, miles_since=5900, miles_remaining=350)
+    assert s == CarRotationStatus("X", STATUS_DUE_SOON, miles_since=5900, miles_remaining=350, odometer_mi=15900)
 
 
 def test_classify_without_a_logged_rotation_or_odometer():
@@ -148,73 +152,137 @@ def test_read_statuses_uses_the_last_real_odometer_through_a_fleet_reload(record
     assert statuses[0].status == STATUS_NO_ODOMETER  # jim: never reported
     assert statuses[1].status == STATUS_DUE_SOON
     assert statuses[1].miles_remaining == 250
+    assert [s.car for s in statuses] == ["jim", "irina"]
+    assert statuses[1].odometer_mi == 39000.0
 
 
-# --- tire_alert_message -----------------------------------------------------
+# --- tire_buttons ------------------------------------------------------------
 
 
-def _s(label, status, remaining=None):
-    return CarRotationStatus(label, status, miles_remaining=remaining)
+def _s(status, remaining=None, odo=40000.0, car="irina", label="Irina's Tesla"):
+    return CarRotationStatus(label, status, miles_remaining=remaining, odometer_mi=odo, car=car)
 
 
-def test_no_message_when_every_car_is_fine_or_unknown():
-    assert tire_alert_message([_s("A", STATUS_OK, 4000), _s("B", STATUS_NO_ODOMETER)]) is None
-    assert tire_alert_message([]) is None
-
-
-def test_due_soon_message():
-    assert tire_alert_message([_s("Irina's Tesla", STATUS_DUE_SOON, 420.4)]) == (
-        SEVERITY_CAUTION,
-        "Rotate tires: Irina's Tesla in 420 mi",
+def test_buttons_for_due_soon_overdue_and_not_logged_cars():
+    buttons = tire_buttons(
+        [
+            _s(STATUS_DUE_SOON, 420.4, car="jim", label="Jim's Tesla"),
+            _s(STATUS_OVERDUE, -1250, car="irina", label="Irina's Tesla"),
+        ]
     )
 
-
-def test_overdue_message_with_thousands_separator():
-    assert tire_alert_message([_s("Jim's Tesla", STATUS_OVERDUE, -1250)]) == (
-        SEVERITY_WARN,
-        "Rotate tires: Jim's Tesla 1,250 mi overdue",
-    )
+    assert buttons == [
+        {"car": "jim", "label": "Jim's Tesla", "severity": SEVERITY_CAUTION, "sub": "420 mi to go", "odometer_mi": 40000.0},
+        {"car": "irina", "label": "Irina's Tesla", "severity": SEVERITY_WARN, "sub": "1,250 mi overdue", "odometer_mi": 40000.0},
+    ]
 
 
-def test_not_logged_message():
-    assert tire_alert_message([_s("Jim's Tesla", STATUS_NOT_LOGGED)]) == (
-        SEVERITY_CAUTION,
-        "Log tire rotation: Jim's Tesla",
-    )
+def test_a_car_with_nothing_logged_gets_a_red_button_without_a_made_up_number():
+    [button] = tire_buttons([_s(STATUS_NOT_LOGGED)])
+
+    assert (button["severity"], button["sub"]) == (SEVERITY_WARN, "No rotation logged")
 
 
-def test_cars_with_nothing_logged_share_one_clause_after_the_urgent_ones():
-    severity, text = tire_alert_message(
-        [_s("Jim's Tesla", STATUS_NOT_LOGGED), _s("Irina's Tesla", STATUS_NOT_LOGGED)]
-    )
-    assert (severity, text) == (SEVERITY_CAUTION, "Log tire rotation: Jim's Tesla, Irina's Tesla")
-
-    severity, text = tire_alert_message([_s("Jim's Tesla", STATUS_NOT_LOGGED), _s("Irina's Tesla", STATUS_OVERDUE, -5)])
-    assert (severity, text) == (SEVERITY_WARN, "Rotate tires: Irina's Tesla 5 mi overdue · Log tire rotation: Jim's Tesla")
+@pytest.mark.parametrize("status", [STATUS_OK, STATUS_NO_ODOMETER, STATUS_LOG_MISMATCH])
+def test_no_button_unless_due(status):
+    assert tire_buttons([_s(status, 3000)]) == []
 
 
-def test_the_longest_realistic_message_fits_the_strip():
-    _, text = tire_alert_message(
-        [_s("Irina's Tesla", STATUS_OVERDUE, -12_345), _s("Jim's Tesla", STATUS_DUE_SOON, 499)]
-    )
-    assert len(text) <= 80
+def test_no_button_without_an_odometer_reading_since_pressing_records_it():
+    assert tire_buttons([_s(STATUS_NOT_LOGGED, odo=None), _s(STATUS_OVERDUE, -5, odo=None)]) == []
 
 
-def test_worst_car_first_and_worst_severity_wins():
-    severity, text = tire_alert_message(
-        [_s("Jim's Tesla", STATUS_DUE_SOON, 300), _s("Irina's Tesla", STATUS_OVERDUE, -10)]
-    )
+def test_button_sub_lines_fit_and_overdue_exactly_at_the_interval_says_zero():
+    [button] = tire_buttons([_s(STATUS_OVERDUE, 0)])
+    assert button["sub"] == "0 mi overdue"
 
-    assert severity == SEVERITY_WARN
-    assert text == "Rotate tires: Irina's Tesla 10 mi overdue · Jim's Tesla in 300 mi"
+
+# --- tire_alert_message -------------------------------------------------------
+
+
+def test_no_text_message_for_cars_that_just_need_a_rotation():
+    statuses = [_s(STATUS_DUE_SOON, 100), _s(STATUS_OVERDUE, -100), _s(STATUS_NOT_LOGGED), _s(STATUS_OK, 3000)]
+    assert tire_alert_message(statuses) is None
 
 
 def test_log_mismatch_is_a_warning():
-    severity, text = tire_alert_message([_s("Jim's Tesla", STATUS_LOG_MISMATCH)])
-
-    assert severity == SEVERITY_WARN
-    assert text == "Check tire log: Jim's Tesla odometer below it"
+    assert tire_alert_message([_s(STATUS_LOG_MISMATCH, label="Jim's Tesla")]) == (
+        SEVERITY_WARN,
+        "Check tire log: Jim's Tesla odometer below it",
+    )
 
 
 def test_log_error_alert_is_a_warning():
     assert log_error_alert() == (SEVERITY_WARN, "Tire rotation log unreadable")
+
+
+# --- record_rotation / log_rotation_now ----------------------------------------
+
+
+def test_record_rotation_refuses_a_duplicate_unless_replacing(tmp_path):
+    path = tmp_path / "log.json"
+    first = record_rotation(path, [], _rot("jim", odo=41000), replace_existing=False)
+
+    with pytest.raises(RotationRefused) as exc:
+        record_rotation(path, first, _rot("jim", odo=41234), replace_existing=False)
+    assert exc.value.code == "duplicate"
+
+    record_rotation(path, first, _rot("jim", odo=41234), replace_existing=True)
+    assert [r.odometer_mi for r in load_rotations(path)] == [41234]
+
+
+def test_log_rotation_now_records_the_current_odometer(recorder, tmp_path):
+    path = tmp_path / "log.json"
+    save_rotations(path, [_rot("irina", date(2026, 6, 1), 27000)])
+    recorder.add(IRINA.odometer_entity, "33300.25", NOW - timedelta(hours=1))
+    recorder.add(IRINA.odometer_entity, "unknown", NOW - timedelta(minutes=5))  # Fleet reload
+
+    rotation = log_rotation_now(recorder.conn, path, "irina", NOW)
+
+    assert rotation == Rotation("irina", NOW.date(), 33300.25, "logged from the dashboard")
+    assert latest_rotation(load_rotations(path), "irina") == rotation
+
+
+def test_log_rotation_now_with_nothing_logged_yet(recorder, tmp_path):
+    path = tmp_path / "data" / "log.json"
+    recorder.add(JIM.odometer_entity, "41234", NOW - timedelta(hours=1))
+
+    log_rotation_now(recorder.conn, path, "jim", NOW)
+
+    assert [r.odometer_mi for r in load_rotations(path)] == [41234]
+
+
+def test_log_rotation_now_refuses_a_car_that_isnt_due(recorder, tmp_path):
+    # e.g. a second press from a page that hasn't refreshed yet
+    path = tmp_path / "log.json"
+    save_rotations(path, [_rot("irina", NOW.date(), 33300)])
+    recorder.add(IRINA.odometer_entity, "33301", NOW - timedelta(minutes=1))
+
+    with pytest.raises(RotationRefused) as exc:
+        log_rotation_now(recorder.conn, path, "irina", NOW)
+
+    assert exc.value.code == "not_due"
+    assert len(load_rotations(path)) == 1
+
+
+def test_log_rotation_now_refuses_without_an_odometer_or_for_an_unknown_car(recorder, tmp_path):
+    path = tmp_path / "log.json"
+
+    with pytest.raises(RotationRefused) as exc:
+        log_rotation_now(recorder.conn, path, "jim", NOW)
+    assert exc.value.code == "no_odometer"
+
+    with pytest.raises(RotationRefused) as exc:
+        log_rotation_now(recorder.conn, path, "bob", NOW)
+    assert exc.value.code == "unknown_car"
+    assert not path.exists()
+
+
+def test_log_rotation_now_never_overwrites_a_damaged_log(recorder, tmp_path):
+    path = tmp_path / "log.json"
+    path.write_text("{oops")
+    recorder.add(JIM.odometer_entity, "41234", NOW - timedelta(hours=1))
+
+    with pytest.raises(RotationLogError):
+        log_rotation_now(recorder.conn, path, "jim", NOW)
+    assert path.read_text() == "{oops"

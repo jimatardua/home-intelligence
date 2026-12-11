@@ -528,18 +528,23 @@ heater and anything else on gas.
   began", because the day's total starts partway through it.
 - Four cards in a row (was three); still two by two below 700 px.
 
-### Tire rotation line (2026-12-11)
+### Tire rotation buttons (2026-12-11)
 
-The bottom strip can now carry a second message beside the battery one: a
-Tesla that is within 500 mi of, or past, its next tire rotation (every
-6,250 mi), from the cars' odometers and a rotation log on domus. Both
-messages sit in a `.strip-msgs` group on the left; `renderBatteries()` is
-now `renderStrip()`. The text and severity (`caution`/`warn`) come from
-`tire_rotation/rotations.py`; the page only draws them. Full writeup,
-including how to log a rotation: `docs/tire-rotation.md`.
+The bottom strip's left side can now hold up to two tire-rotation buttons,
+one per Tesla that is within 500 mi of, or past, its next rotation (every
+6,250 mi), or has none logged: yellow while still to go, red once overdue.
+Tapping twice records the car's current odometer through the control
+panel's backend (`POST /control/api/tire-rotation/<car>`), and the button
+disappears. Everything the buttons show comes from
+`tire_rotation/rotations.py` via `data.json` (`tire_buttons`, plus
+`tire_alert` for log problems); `renderBatteries()` is now `renderStrip()`.
+Full writeup: `docs/tire-rotation.md`.
 
 Cross-package dependency: `tire_rotation/` must be deployed under
-`/opt/home-intelligence` alongside this package.
+`/opt/home-intelligence` alongside this package and `control_panel`.
+
+This makes the dashboard no longer purely read-only: it's the first page
+besides the control panel that sends a POST.
 
 ## Known risks / things to watch
 
@@ -598,7 +603,7 @@ Cross-package dependency: `tire_rotation/` must be deployed under
       warning)
 - [x] `generate_dashboard.py`
 - [x] Gas tile (from `utilities_dashboard.summary.gas_now`)
-- [x] Tire rotation line in the bottom strip (from `tire_rotation`)
+- [x] Tire rotation buttons in the bottom strip (from `tire_rotation`)
 - [x] `weather_icons.py` + vendored `icons/*.svg` (Meteocons, flat style,
       MIT licensed, replacing the original NWS-hotlinked `<img>` icons)
 - [x] PWA: `manifest.json`, `apple-touch-icon.png`, `icon-512.png` --

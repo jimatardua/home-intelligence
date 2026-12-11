@@ -25,15 +25,14 @@ from energy_report.archive_loader import LOCAL_TZ
 from energy_report.ha_recorder import get_last_numeric_value_at_or_before, open_recorder_db
 from tire_rotation.rotations import (
     CARS,
+    DEFAULT_DB_PATH,
     DEFAULT_LOG_PATH,
     Rotation,
     RotationLogError,
+    RotationRefused,
     load_rotations,
-    save_rotations,
+    record_rotation,
 )
-
-DEFAULT_DB_PATH = Path("/var/lib/homeassistant/homeassistant/home-assistant_v2.db")
-
 
 class LogRotationError(Exception):
     """A problem the user needs to fix; printed without a traceback."""
@@ -46,25 +45,6 @@ def lookup_moment(on: date, at: time | None, now: datetime) -> datetime:
     if on == now.date():
         return now
     return datetime.combine(on, time(23, 59, 59), tzinfo=LOCAL_TZ)
-
-
-def record_rotation(
-    log_path: Path,
-    rotations: list[Rotation],
-    new: Rotation,
-    replace: bool,
-) -> list[Rotation]:
-    """The log with `new` added; raises if it would duplicate a car+date."""
-    same_day = [r for r in rotations if r.car == new.car and r.on == new.on]
-    if same_day and not replace:
-        raise LogRotationError(
-            f"{CARS[new.car].label} already has a rotation logged on {new.on} "
-            f"at {same_day[0].odometer_mi:,.1f} mi; pass --replace to overwrite it"
-        )
-    kept = [r for r in rotations if not (r.car == new.car and r.on == new.on)]
-    updated = kept + [new]
-    save_rotations(log_path, updated)
-    return updated
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -109,8 +89,8 @@ def main(argv: list[str] | None = None, now: datetime | None = None) -> int:
                 )
             odometer, read_at = found
             source = f"HA reading from {read_at:%Y-%m-%d %H:%M %Z}"
-        record_rotation(args.log, rotations, Rotation(args.car, on, odometer, args.note), args.replace)
-    except (RotationLogError, LogRotationError) as exc:
+        record_rotation(args.log, rotations, Rotation(args.car, on, odometer, args.note), replace_existing=args.replace)
+    except (RotationLogError, RotationRefused, LogRotationError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

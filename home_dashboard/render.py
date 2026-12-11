@@ -119,7 +119,8 @@ class DashboardContext:
     carport_temp_f: float | None = None  # south side, only while a Tesla's parked there
     gas: GasNow | None = None  # from utilities_dashboard; None when not read
     batteries: list[BatteryStatus] = field(default_factory=list)  # bottom strip, in display order
-    tire_alert: tuple[str, str] | None = None  # (severity, text) from tire_rotation; None = nothing due
+    tire_alert: tuple[str, str] | None = None  # (severity, text): log problems only, from tire_rotation
+    tire_buttons: list[dict] = field(default_factory=list)  # one per car due, from tire_rotation.tire_buttons
 
 
 # HA's fixed weather-condition enum (homeassistant.components.weather.const)
@@ -228,6 +229,7 @@ def _data_dict(ctx: DashboardContext) -> dict:
         "batteries": [b.as_dict() for b in ctx.batteries],
         "battery_alert": _alert_dict(battery_alert_message(ctx.batteries)),
         "tire_alert": _alert_dict(ctx.tire_alert),
+        "tire_buttons": ctx.tire_buttons,
         "carport_temp_f": ctx.carport_temp_f,
         "indoor_temp_f": ctx.indoor_temp_f,
         "indoor_humidity_pct": ctx.indoor_humidity_pct,
@@ -351,7 +353,13 @@ body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .outdoor .temp-row{{display:flex;align-items:baseline;justify-content:center;gap:min(2vw,14px)}}
 .outdoor .carport-temp{{font-size:min(2.2vw,16px);color:var(--muted)}}
 .battery-strip{{position:fixed;bottom:max(1vh,env(safe-area-inset-bottom));left:max(2vw,env(safe-area-inset-left));right:max(2vw,env(safe-area-inset-right));display:flex;align-items:center;justify-content:flex-end;font-size:min(1.8vw,13px);color:var(--muted)}}
-.strip-msgs{{margin-right:auto;display:flex;flex-wrap:wrap;column-gap:min(2.6vw,22px);font-weight:700}}
+.strip-msgs{{margin-right:auto;display:flex;flex-wrap:wrap;align-items:center;column-gap:min(2.6vw,22px);font-weight:700}}
+.tire-btn{{display:flex;flex-direction:column;align-items:flex-start;min-width:9.5em;font:inherit;font-size:min(2vw,15px);line-height:1.25;text-align:left;border:0;border-radius:10px;padding:.4em .9em;color:#111;cursor:pointer;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}}
+.tire-btn .t{{font-weight:800}}
+.tire-btn .s{{font-weight:600}}
+.tire-btn.{SEVERITY_CAUTION}{{background:var(--caution)}}
+.tire-btn.{SEVERITY_WARN}{{background:var(--warn);color:#fff}}
+.tire-btn.armed{{box-shadow:0 0 0 3px var(--text)}}
 .tire-msg.{SEVERITY_CAUTION}{{color:var(--caution)}}
 .tire-msg.{SEVERITY_WARN}{{color:var(--warn)}}
 .battery-item{{display:flex;align-items:center;white-space:nowrap;margin-left:min(2.6vw,22px)}}
@@ -533,16 +541,102 @@ function drawSparkline(history) {{
   label.textContent = 'Outdoor temp -- last {OUTDOOR_TEMP_HISTORY_HOURS}h';
 }}
 
-// Bottom strip: one labeled battery per sensor, plus up to two messages on
-// the left -- the battery one (any low or silent) and the tire-rotation one
-// (a car near or past due). Every status, severity and message text is
-// decided server-side (site_shared/battery.py, tire_rotation/rotations.py);
-// this only draws them.
-function renderStrip(batteries, batteryAlert, tireAlert) {{
+// Bottom strip, left to right: the tire-rotation buttons (one per car
+// that's due), any messages (battery low/silent; tire log problems), then
+// one labeled battery per sensor. Every status, severity, label and
+// message is decided server-side (site_shared/battery.py,
+// tire_rotation/rotations.py); this only draws them, plus the buttons'
+// two-tap confirm.
+//
+// A tire button: first tap arms it ("Tap again to log <odometer>") for
+// TIRE_ARM_MS; a second tap while armed POSTs to the control panel's
+// backend, which records the car's current odometer. data.json is only
+// regenerated every 2 minutes, so a just-logged car stays hidden until
+// data.json stops listing it (or TIRE_HIDE_MS passes, in case the log
+// write is later undone by hand).
+const TIRE_ARM_MS = 5000;
+const TIRE_HIDE_MS = 10 * 60 * 1000;
+const TIRE_ERROR_MS = 6000;
+const tireArmed = {{}};   // car -> time armed
+const tireLogged = {{}};  // car -> time logged
+const tireError = {{}};   // car -> {{text, at}}
+const tireBusy = {{}};    // car -> true while the POST is in flight
+let lastStrip = null;
+
+function rerenderStrip() {{
+  if (lastStrip) renderStrip(...lastStrip);
+}}
+
+async function pressTireButton(b) {{
+  const now = Date.now();
+  if (tireBusy[b.car]) return;
+  if (!(tireArmed[b.car] && now - tireArmed[b.car] < TIRE_ARM_MS)) {{
+    tireArmed[b.car] = now;
+    delete tireError[b.car];
+    rerenderStrip();
+    setTimeout(rerenderStrip, TIRE_ARM_MS + 50);
+    return;
+  }}
+  delete tireArmed[b.car];
+  tireBusy[b.car] = true;
+  rerenderStrip();
+  try {{
+    const res = await fetch('/control/api/tire-rotation/' + encodeURIComponent(b.car), {{method: 'POST'}});
+    const body = await res.json().catch(() => ({{}}));
+    if (!res.ok) throw new Error(body.message || ('HTTP ' + res.status));
+    tireLogged[b.car] = Date.now();
+  }} catch (e) {{
+    tireError[b.car] = {{text: "Couldn't log: " + e.message, at: Date.now()}};
+    setTimeout(rerenderStrip, TIRE_ERROR_MS + 50);
+  }} finally {{
+    delete tireBusy[b.car];
+    rerenderStrip();
+  }}
+}}
+
+function tireButtonElement(b) {{
+  const now = Date.now();
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'tire-btn ' + b.severity;
+  const title = document.createElement('span');
+  title.className = 't';
+  const sub = document.createElement('span');
+  sub.className = 's';
+  const err = tireError[b.car];
+  if (tireBusy[b.car]) {{
+    title.textContent = b.label;
+    sub.textContent = 'Logging…';
+  }} else if (err && now - err.at < TIRE_ERROR_MS) {{
+    title.textContent = b.label;
+    sub.textContent = err.text;
+  }} else if (tireArmed[b.car] && now - tireArmed[b.car] < TIRE_ARM_MS) {{
+    btn.classList.add('armed');
+    title.textContent = 'Tap again to log';
+    sub.textContent = Math.round(b.odometer_mi).toLocaleString() + ' mi';
+  }} else {{
+    title.textContent = b.label;
+    sub.textContent = b.sub;
+  }}
+  btn.appendChild(title);
+  btn.appendChild(sub);
+  btn.addEventListener('click', () => pressTireButton(b));
+  return btn;
+}}
+
+function renderStrip(batteries, batteryAlert, tireAlert, tireButtons) {{
+  lastStrip = [batteries, batteryAlert, tireAlert, tireButtons];
   const strip = document.getElementById('battery-strip');
   strip.innerHTML = '';
   const msgs = document.createElement('div');
   msgs.className = 'strip-msgs';
+  const listed = new Set((tireButtons || []).map(b => b.car));
+  Object.keys(tireLogged).forEach(car => {{
+    if (!listed.has(car) || Date.now() - tireLogged[car] > TIRE_HIDE_MS) delete tireLogged[car];
+  }});
+  (tireButtons || []).forEach(b => {{
+    if (!tireLogged[b.car]) msgs.appendChild(tireButtonElement(b));
+  }});
   [['battery-msg', batteryAlert], ['tire-msg', tireAlert]].forEach(([cls, alert]) => {{
     if (!alert) return;
     const msg = document.createElement('div');
@@ -574,7 +668,7 @@ function applyData(d) {{
   document.getElementById('outdoor-temp').textContent = d.outdoor_temp_f != null ? Math.round(d.outdoor_temp_f) + '°' : '--';
   document.getElementById('outdoor-condition').textContent = d.condition || '';
   document.getElementById('carport-temp').textContent = d.carport_temp_f != null ? 'Carport ' + Math.round(d.carport_temp_f) + '°' : '';
-  renderStrip(d.batteries, d.battery_alert, d.tire_alert);
+  renderStrip(d.batteries, d.battery_alert, d.tire_alert, d.tire_buttons);
 
   const currentPeriod = d.forecast && d.forecast[0];
   document.getElementById('rain-chance').textContent = currentPeriod ? currentPeriod.precip_probability_pct + '%' : '--';
