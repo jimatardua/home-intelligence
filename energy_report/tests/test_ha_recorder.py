@@ -21,6 +21,7 @@ from energy_report.ha_recorder import (
     get_device_tracker_zone_intervals,
     get_gated_temperature_samples,
     get_last_numeric_reading,
+    get_last_numeric_value_at_or_before,
     get_latest_attributes,
     get_latest_state,
     get_numeric_sensor_samples,
@@ -611,3 +612,42 @@ def test_last_numeric_reading_treats_a_non_numeric_state_as_no_value(conn):
 
     assert reading.value is None
     assert reading.gap_seconds is None
+
+
+# --- get_last_numeric_value_at_or_before --------------------------------------
+
+
+def test_value_at_or_before_returns_the_reading_in_force_and_its_time(conn):
+    _add_entity(conn, 1, "sensor.odometer")
+    _add_state(conn, 1, "100.5", _dt(9))
+    _add_state(conn, 1, "120.0", _dt(11))
+
+    assert get_last_numeric_value_at_or_before(conn, "sensor.odometer", _dt(10)) == (100.5, _dt(9))
+    assert get_last_numeric_value_at_or_before(conn, "sensor.odometer", _dt(11)) == (120.0, _dt(11))
+
+
+def test_value_at_or_before_skips_gap_states_back_to_the_last_real_number(conn):
+    # A Tesla Fleet reload writes "unknown" for every sensor; that must not
+    # hide the reading from before it.
+    _add_entity(conn, 1, "sensor.odometer")
+    _add_state(conn, 1, "100.0", _dt(8))
+    _add_state(conn, 1, "unknown", _dt(9))
+    _add_state(conn, 1, "unavailable", _dt(10))
+
+    assert get_last_numeric_value_at_or_before(conn, "sensor.odometer", _dt(12)) == (100.0, _dt(8))
+
+
+def test_value_at_or_before_skips_non_numeric_states(conn):
+    _add_entity(conn, 1, "sensor.odometer")
+    _add_state(conn, 1, "100.0", _dt(8))
+    _add_state(conn, 1, "garbage", _dt(9))
+
+    assert get_last_numeric_value_at_or_before(conn, "sensor.odometer", _dt(12)) == (100.0, _dt(8))
+
+
+def test_value_at_or_before_is_none_before_the_first_reading_or_for_unknown_entities(conn):
+    _add_entity(conn, 1, "sensor.odometer")
+    _add_state(conn, 1, "100.0", _dt(9))
+
+    assert get_last_numeric_value_at_or_before(conn, "sensor.odometer", _dt(8)) is None
+    assert get_last_numeric_value_at_or_before(conn, "sensor.nope", _dt(12)) is None

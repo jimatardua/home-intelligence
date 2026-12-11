@@ -39,6 +39,14 @@ from site_shared.battery import BatteryStatus, read_battery
 from site_shared.favicon import install_favicon_files
 from site_shared.output import atomic_write_bytes, atomic_write_text
 from site_shared.values import float_or_none
+from tire_rotation.rotations import (
+    DEFAULT_LOG_PATH as TIRE_LOG_PATH,
+    RotationLogError,
+    load_rotations,
+    log_error_alert,
+    read_statuses,
+    tire_alert_message,
+)
 from utilities_dashboard.summary import gas_now
 
 OUTDOOR_TEMP_ENTITY = "sensor.eve_weather_20ebs9901_temperature"
@@ -87,7 +95,19 @@ def get_batteries(conn, now_local: dt_module.datetime) -> list[BatteryStatus]:
     ]
 
 
-def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
+def get_tire_alert(conn, log_path: Path, now_local: dt_module.datetime) -> tuple[str, str] | None:
+    """The strip's tire-rotation line, or None. A damaged log is reported,
+    never treated as "nothing logged" (which would itself nag) or allowed to
+    take the whole dashboard down."""
+    try:
+        rotations = load_rotations(log_path)
+    except RotationLogError as exc:
+        print(f"tire rotation log: {exc}", file=sys.stderr)
+        return log_error_alert()
+    return tire_alert_message(read_statuses(conn, rotations, now_local))
+
+
+def _build_context(db_path: Path, output_dir: Path, tire_log: Path = TIRE_LOG_PATH) -> DashboardContext:
     now_local = dt_module.datetime.now().astimezone()
     conn = open_recorder_db(db_path)
 
@@ -123,6 +143,7 @@ def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
     ]
     carport_temp_f = get_current_carport_temp(conn)
     gas = gas_now(conn, now_local)
+    tire_alert = get_tire_alert(conn, tire_log, now_local)
 
     return DashboardContext(
         generated_at=now_local,
@@ -145,6 +166,7 @@ def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
         outdoor_temp_history=temp_history,
         carport_temp_f=carport_temp_f,
         gas=gas,
+        tire_alert=tire_alert,
     )
 
 
@@ -152,9 +174,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db-path", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--tire-log", type=Path, default=TIRE_LOG_PATH)
     args = parser.parse_args()
 
-    ctx = _build_context(args.db_path, args.output_dir)
+    ctx = _build_context(args.db_path, args.output_dir, args.tire_log)
     atomic_write_text(args.output_dir / "index.html", render_html(ctx))
     atomic_write_text(args.output_dir / "data.json", render_data_json(ctx))
     # manifest.json/icons never depend on ctx, but are regenerated every run

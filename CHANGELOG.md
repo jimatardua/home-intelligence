@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.62] - 2026-12-11
+- Add a tire rotation alert to the home dashboard's bottom strip: says when either Tesla is within 500 mi of, or past, its next rotation (every 6,250 mi), from the Tesla Fleet odometer sensors (newly enabled) and a rotation log on domus. New `tire_rotation/` package with a `log_rotation` CLI. See `docs/tire-rotation.md`.
+
 ## [1.0.61] - 2026-12-11
 - Add a Gas Today tile to the home dashboard: today's use in CCF, its cost with taxes, and whether gas is flowing now, from the same reader as the Utilities page (`utilities_dashboard.summary.gas_now`). Warns when the gas meter stops reporting.
 

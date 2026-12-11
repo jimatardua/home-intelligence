@@ -23,6 +23,7 @@ import json
 from site_shared import favicon, nav, theme
 from site_shared.battery import STATUS_LOW, STATUS_NOT_REPORTING, BatteryStatus, battery_alert_message
 from site_shared.theme import DARK as DARK_THEME
+from tire_rotation.rotations import SEVERITY_CAUTION, SEVERITY_WARN
 
 from utilities_dashboard.summary import LEVEL_NO_DATA, LEVEL_STALE, GasNow
 
@@ -118,6 +119,7 @@ class DashboardContext:
     carport_temp_f: float | None = None  # south side, only while a Tesla's parked there
     gas: GasNow | None = None  # from utilities_dashboard; None when not read
     batteries: list[BatteryStatus] = field(default_factory=list)  # bottom strip, in display order
+    tire_alert: tuple[str, str] | None = None  # (severity, text) from tire_rotation; None = nothing due
 
 
 # HA's fixed weather-condition enum (homeassistant.components.weather.const)
@@ -187,8 +189,7 @@ def _should_button_up_house(ctx: DashboardContext) -> bool:
     return ctx.outdoor_temp_f > ctx.indoor_temp_f + BUTTON_UP_MARGIN_F
 
 
-def _battery_alert_dict(ctx: DashboardContext) -> dict | None:
-    alert = battery_alert_message(ctx.batteries)
+def _alert_dict(alert: tuple[str, str] | None) -> dict | None:
     if alert is None:
         return None
     severity, text = alert
@@ -225,7 +226,8 @@ def _data_dict(ctx: DashboardContext) -> dict:
         "outdoor_humidity_pct": ctx.outdoor_humidity_pct,
         "condition": _prettify_condition(ctx.condition),
         "batteries": [b.as_dict() for b in ctx.batteries],
-        "battery_alert": _battery_alert_dict(ctx),
+        "battery_alert": _alert_dict(battery_alert_message(ctx.batteries)),
+        "tire_alert": _alert_dict(ctx.tire_alert),
         "carport_temp_f": ctx.carport_temp_f,
         "indoor_temp_f": ctx.indoor_temp_f,
         "indoor_humidity_pct": ctx.indoor_humidity_pct,
@@ -349,7 +351,9 @@ body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .outdoor .temp-row{{display:flex;align-items:baseline;justify-content:center;gap:min(2vw,14px)}}
 .outdoor .carport-temp{{font-size:min(2.2vw,16px);color:var(--muted)}}
 .battery-strip{{position:fixed;bottom:max(1vh,env(safe-area-inset-bottom));left:max(2vw,env(safe-area-inset-left));right:max(2vw,env(safe-area-inset-right));display:flex;align-items:center;justify-content:flex-end;font-size:min(1.8vw,13px);color:var(--muted)}}
-.battery-msg{{margin-right:auto;font-weight:700}}
+.strip-msgs{{margin-right:auto;display:flex;flex-wrap:wrap;column-gap:min(2.6vw,22px);font-weight:700}}
+.tire-msg.{SEVERITY_CAUTION}{{color:var(--caution)}}
+.tire-msg.{SEVERITY_WARN}{{color:var(--warn)}}
 .battery-item{{display:flex;align-items:center;white-space:nowrap;margin-left:min(2.6vw,22px)}}
 .battery-glyph{{position:relative;box-sizing:border-box;width:1.7em;height:.85em;margin:0 .45em;padding:1px;border:1.5px solid currentColor;border-radius:3px}}
 .battery-glyph::after{{content:"";position:absolute;right:-4px;top:25%;width:2px;height:50%;background:currentColor;border-radius:0 1px 1px 0}}
@@ -529,18 +533,24 @@ function drawSparkline(history) {{
   label.textContent = 'Outdoor temp -- last {OUTDOOR_TEMP_HISTORY_HOURS}h';
 }}
 
-// Bottom strip: one labeled battery per sensor, plus a single message when
-// any is low or silent. ok/low/not_reporting and the message text are
-// decided server-side (site_shared/battery.py) -- this only draws them.
-function renderBatteries(batteries, alert) {{
+// Bottom strip: one labeled battery per sensor, plus up to two messages on
+// the left -- the battery one (any low or silent) and the tire-rotation one
+// (a car near or past due). Every status, severity and message text is
+// decided server-side (site_shared/battery.py, tire_rotation/rotations.py);
+// this only draws them.
+function renderStrip(batteries, batteryAlert, tireAlert) {{
   const strip = document.getElementById('battery-strip');
   strip.innerHTML = '';
-  if (alert) {{
+  const msgs = document.createElement('div');
+  msgs.className = 'strip-msgs';
+  [['battery-msg', batteryAlert], ['tire-msg', tireAlert]].forEach(([cls, alert]) => {{
+    if (!alert) return;
     const msg = document.createElement('div');
-    msg.className = 'battery-msg ' + alert.severity;
+    msg.className = cls + ' ' + alert.severity;
     msg.textContent = alert.text;
-    strip.appendChild(msg);
-  }}
+    msgs.appendChild(msg);
+  }});
+  strip.appendChild(msgs);
   (batteries || []).forEach(b => {{
     const item = document.createElement('div');
     item.className = 'battery-item ' + b.status;
@@ -564,7 +574,7 @@ function applyData(d) {{
   document.getElementById('outdoor-temp').textContent = d.outdoor_temp_f != null ? Math.round(d.outdoor_temp_f) + '°' : '--';
   document.getElementById('outdoor-condition').textContent = d.condition || '';
   document.getElementById('carport-temp').textContent = d.carport_temp_f != null ? 'Carport ' + Math.round(d.carport_temp_f) + '°' : '';
-  renderBatteries(d.batteries, d.battery_alert);
+  renderStrip(d.batteries, d.battery_alert, d.tire_alert);
 
   const currentPeriod = d.forecast && d.forecast[0];
   document.getElementById('rain-chance').textContent = currentPeriod ? currentPeriod.precip_probability_pct + '%' : '--';

@@ -27,6 +27,7 @@ from home_dashboard.render import (
 
 from utilities_dashboard.summary import GasNow
 from site_shared.battery import STATUS_LOW, STATUS_NOT_REPORTING, STATUS_OK, BatteryStatus
+from tire_rotation.rotations import SEVERITY_CAUTION, SEVERITY_WARN
 
 TZ = ZoneInfo("America/Denver")
 
@@ -253,11 +254,36 @@ def test_data_json_with_no_batteries_at_all_is_an_empty_strip_not_an_error():
     assert data["battery_alert"] is None
 
 
+def test_data_json_tire_alert_is_none_by_default():
+    assert json.loads(render_data_json(_minimal_context()))["tire_alert"] is None
+
+
+def test_data_json_carries_the_tire_alert_beside_the_battery_alert():
+    ctx = replace(
+        _minimal_context(),
+        batteries=[BatteryStatus("Drybox", 17.0, STATUS_LOW)],
+        tire_alert=(SEVERITY_CAUTION, "Rotate tires: Irina's Tesla in 420 mi"),
+    )
+
+    data = json.loads(render_data_json(ctx))
+
+    assert data["tire_alert"] == {"severity": SEVERITY_CAUTION, "text": "Rotate tires: Irina's Tesla in 420 mi"}
+    assert data["battery_alert"] == {"severity": "low", "text": "Replace Drybox batteries"}
+
+
+def test_html_styles_both_tire_alert_severities():
+    html = render_html(_minimal_context())
+
+    assert f".tire-msg.{SEVERITY_CAUTION}" in html
+    assert f".tire-msg.{SEVERITY_WARN}" in html
+    assert "'tire-msg'" in html
+
+
 def test_html_has_the_battery_strip_and_styles_for_both_alert_states():
     html = render_html(_minimal_context())
 
     assert 'id="battery-strip"' in html
-    assert "renderBatteries(d.batteries, d.battery_alert)" in html
+    assert "renderStrip(d.batteries, d.battery_alert, d.tire_alert)" in html
     # The CSS class names are the status strings themselves, so the page
     # can't drift from site_shared.battery's vocabulary.
     assert f".battery-item.{STATUS_LOW}" in html

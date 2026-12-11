@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from home_dashboard.generate_dashboard import OUTDOOR_BATTERY_ENTITY, get_batteries
+from home_dashboard.generate_dashboard import OUTDOOR_BATTERY_ENTITY, get_batteries, get_tire_alert
+from tire_rotation.rotations import CARS, SEVERITY_CAUTION, SEVERITY_WARN, log_error_alert
 
 NOW = datetime(2026, 11, 17, 12, 0, tzinfo=timezone(timedelta(hours=-7)))
 
@@ -66,3 +67,34 @@ def test_get_batteries_dead_govee_sensor_does_not_affect_the_others(conn):
     statuses = {b.label: b.status for b in get_batteries(conn, NOW)}
 
     assert statuses == {"Outdoor": "ok", "Wineador": "ok", "Drybox": "not_reporting", "Desk": "ok"}
+
+
+# --- get_tire_alert -----------------------------------------------------------
+
+
+def test_tire_alert_with_no_log_asks_for_both_cars_to_be_logged(conn, tmp_path):
+    severity, text = get_tire_alert(conn, tmp_path / "missing.json", NOW)
+
+    assert severity == SEVERITY_CAUTION
+    assert "Jim's Tesla" in text and "Irina's Tesla" in text
+
+
+def test_tire_alert_reads_the_log_and_odometers(conn, tmp_path):
+    log = tmp_path / "log.json"
+    log.write_text(
+        '{"rotations": ['
+        '{"car": "jim", "date": "2026-11-01", "odometer_mi": 30000},'
+        '{"car": "irina", "date": "2026-11-01", "odometer_mi": 20000}]}'
+    )
+    _add(conn, 1, CARS["jim"].odometer_entity, "36300")  # 50 mi overdue
+    _add(conn, 2, CARS["irina"].odometer_entity, "21000")  # fine
+
+    assert get_tire_alert(conn, log, NOW) == (SEVERITY_WARN, "Rotate tires: Jim's Tesla 50 mi overdue")
+
+
+def test_tire_alert_on_a_damaged_log_is_a_visible_warning_not_a_crash(conn, tmp_path, capsys):
+    log = tmp_path / "log.json"
+    log.write_text("{oops")
+
+    assert get_tire_alert(conn, log, NOW) == log_error_alert()
+    assert "tire rotation log" in capsys.readouterr().err
