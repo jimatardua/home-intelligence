@@ -97,6 +97,9 @@ utilities_dashboard/
   tests/                 -- pytest against a fixture recorder database
 ```
 
+`summary.gas_now()` is the compact "gas right now" reading behind the
+home dashboard's Gas Today tile (`docs/home-dashboard.md`).
+
 Every visible string is built once in `summary.py` and shipped in
 `data.json`; the page's script only places it, so first paint and the 60 s
 refresh can't disagree.

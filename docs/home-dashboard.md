@@ -505,6 +505,29 @@ Govee entity IDs and labels, so `cigar_dashboard/` must be deployed
 alongside it under `/opt/home-intelligence` (it already is), same as
 `energy_report/` and `site_shared/`.
 
+### Gas tile (2026-12-11)
+
+A fourth card, **Gas Today**, after A/C + EV: today's gas use in CCF, then
+"$0.62 · flowing 32 ft³/h" (or "not flowing now"). Unlike every other
+usage number on this page it is measured, not estimated: it is the gas
+meter's own reading (`docs/gas-meter.md`), so it covers the furnace, water
+heater and anything else on gas.
+
+- The numbers come from `utilities_dashboard.summary.gas_now()`, the same
+  reader behind the Utilities page, so the two pages can't disagree. The
+  page only places the text `_gas_tile_dict()` builds.
+- The dollar figure is the usage charge with taxes (Enbridge rate GS from
+  `utilities_dashboard/gas_tariff.py`), without a share of the $6.75
+  monthly fee.
+- "Not flowing" is under 1 ft³/h over the last 15 minutes. The meter counts
+  whole cubic feet, so a pilot light alone can't register in that window.
+- When the collector reports a problem, or its data is over an hour old,
+  the sub-line becomes "Gas meter not reporting" in the warning color. A
+  quiet tile would otherwise read as "no gas used".
+- On the collector's first day (2026-12-11) the cost says "since data
+  began", because the day's total starts partway through it.
+- Four cards in a row (was three); still two by two below 700 px.
+
 ## Known risks / things to watch
 
 - **A/C + EV usage today is an estimate of exactly those two loads, not
@@ -561,6 +584,7 @@ alongside it under `/opt/home-intelligence` (it already is), same as
       margin, sunrise/sunset icons on the Sun card, button-up-the-house
       warning)
 - [x] `generate_dashboard.py`
+- [x] Gas tile (from `utilities_dashboard.summary.gas_now`)
 - [x] `weather_icons.py` + vendored `icons/*.svg` (Meteocons, flat style,
       MIT licensed, replacing the original NWS-hotlinked `<img>` icons)
 - [x] PWA: `manifest.json`, `apple-touch-icon.png`, `icon-512.png` --

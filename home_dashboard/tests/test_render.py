@@ -16,8 +16,16 @@ from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from home_dashboard.render import BG_COLOR, DashboardContext, render_data_json, render_html, render_manifest_json
+from home_dashboard.render import (
+    BG_COLOR,
+    DashboardContext,
+    _gas_tile_dict,
+    render_data_json,
+    render_html,
+    render_manifest_json,
+)
 
+from utilities_dashboard.summary import GasNow
 from site_shared.battery import STATUS_LOW, STATUS_NOT_REPORTING, STATUS_OK, BatteryStatus
 
 TZ = ZoneInfo("America/Denver")
@@ -271,3 +279,48 @@ def test_render_html_has_exactly_one_apple_touch_icon_link():
     # The shared favicon tags must not add a second touch icon on top of
     # home_dashboard's own PWA one.
     assert render_html(_minimal_context()).count('rel="apple-touch-icon"') == 1
+
+
+# --- gas tile --------------------------------------------------------------------
+
+
+def _gas(**overrides) -> GasNow:
+    values = dict(today_ccf=1.234, today_partial=False, today_dollars=1.28, flow_ft3_per_hour=42.4,
+                  level="ok", problem=None)
+    values.update(overrides)
+    return GasNow(**values)
+
+
+def test_gas_tile_shows_today_cost_and_flow():
+    assert _gas_tile_dict(_gas()) == {"value": "1.23 CCF", "sub": "$1.28 · flowing 42 ft³/h", "warn": False}
+
+
+def test_gas_tile_says_not_flowing_below_one_cubic_foot_an_hour():
+    assert _gas_tile_dict(_gas(flow_ft3_per_hour=0.0))["sub"] == "$1.28 · not flowing now"
+
+
+def test_gas_tile_marks_a_partial_day():
+    assert _gas_tile_dict(_gas(today_partial=True))["sub"].startswith("$1.28 since data began")
+
+
+def test_gas_tile_omits_unknown_parts():
+    assert _gas_tile_dict(_gas(today_dollars=None, flow_ft3_per_hour=None))["sub"] == ""
+
+
+def test_gas_tile_warns_when_stale_or_broken():
+    for gas in (_gas(level="stale"), _gas(level="no-data", today_ccf=None), _gas(problem="stuck")):
+        tile = _gas_tile_dict(gas)
+        assert tile["warn"]
+        assert tile["sub"] == "Gas meter not reporting"
+
+
+def test_gas_tile_without_a_reading():
+    assert _gas_tile_dict(None) == {"value": "--", "sub": "", "warn": False}
+
+
+def test_html_has_four_cards_including_gas():
+    html = render_html(replace(_minimal_context(), gas=_gas()))
+
+    assert 'id="gas-value"' in html
+    assert "grid-template-columns:repeat(4,1fr)" in html
+    assert '"value": "1.23 CCF"' in html
