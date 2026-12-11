@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -38,6 +37,8 @@ from home_dashboard.temp_history import (
 from home_dashboard.usage_today import get_usage_today
 from site_shared.battery import BatteryStatus, read_battery
 from site_shared.favicon import install_favicon_files
+from site_shared.output import atomic_write_bytes, atomic_write_text
+from site_shared.values import float_or_none
 
 OUTDOOR_TEMP_ENTITY = "sensor.eve_weather_20ebs9901_temperature"
 OUTDOOR_HUMIDITY_ENTITY = "sensor.eve_weather_20ebs9901_humidity"
@@ -45,15 +46,6 @@ OUTDOOR_BATTERY_ENTITY = "sensor.eve_weather_20ebs9901_battery"
 OUTDOOR_BATTERY_LABEL = "Outdoor"
 NWS_WEATHER_ENTITY = "weather.nws_40_73657574787062_111_81042551994325_kslc"
 CLIMATE_ENTITY = "climate.family_room_family_room"
-
-
-def _float_or_none(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _load_previous_forecast(output_dir: Path) -> list[ForecastPeriodView]:
@@ -98,8 +90,8 @@ def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
     now_local = dt_module.datetime.now().astimezone()
     conn = open_recorder_db(db_path)
 
-    outdoor_temp_f = _float_or_none(get_latest_state(conn, OUTDOOR_TEMP_ENTITY))
-    outdoor_humidity_pct = _float_or_none(get_latest_state(conn, OUTDOOR_HUMIDITY_ENTITY))
+    outdoor_temp_f = float_or_none(get_latest_state(conn, OUTDOOR_TEMP_ENTITY))
+    outdoor_humidity_pct = float_or_none(get_latest_state(conn, OUTDOOR_HUMIDITY_ENTITY))
     condition = get_latest_state(conn, NWS_WEATHER_ENTITY)
 
     climate_attrs = get_latest_attributes(conn, CLIMATE_ENTITY)
@@ -136,13 +128,13 @@ def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
         outdoor_humidity_pct=outdoor_humidity_pct,
         condition=condition,
         batteries=batteries,
-        indoor_temp_f=_float_or_none(climate_attrs.get("current_temperature")),
-        indoor_humidity_pct=_float_or_none(climate_attrs.get("current_humidity")),
+        indoor_temp_f=float_or_none(climate_attrs.get("current_temperature")),
+        indoor_humidity_pct=float_or_none(climate_attrs.get("current_humidity")),
         hvac_mode=hvac_mode,
         hvac_action=climate_attrs.get("hvac_action"),
-        setpoint_f=_float_or_none(climate_attrs.get("temperature")),
-        setpoint_low_f=_float_or_none(climate_attrs.get("target_temp_low")),
-        setpoint_high_f=_float_or_none(climate_attrs.get("target_temp_high")),
+        setpoint_f=float_or_none(climate_attrs.get("temperature")),
+        setpoint_low_f=float_or_none(climate_attrs.get("target_temp_low")),
+        setpoint_high_f=float_or_none(climate_attrs.get("target_temp_high")),
         sunrise=sun_times.sunrise,
         sunset=sun_times.sunset,
         usage_today_ac_kwh=usage.ac_kwh,
@@ -153,20 +145,6 @@ def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
     )
 
 
-def _atomic_write(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    os.rename(tmp, path)
-
-
-def _atomic_write_bytes(path: Path, content: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(content)
-    os.rename(tmp, path)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db-path", required=True, type=Path)
@@ -174,14 +152,14 @@ def main() -> int:
     args = parser.parse_args()
 
     ctx = _build_context(args.db_path, args.output_dir)
-    _atomic_write(args.output_dir / "index.html", render_html(ctx))
-    _atomic_write(args.output_dir / "data.json", render_data_json(ctx))
+    atomic_write_text(args.output_dir / "index.html", render_html(ctx))
+    atomic_write_text(args.output_dir / "data.json", render_data_json(ctx))
     # manifest.json/icons never depend on ctx, but are regenerated every run
     # anyway since output/ is entirely cron-owned -- there's no other
     # mechanism to place a static file there (see docs/home-dashboard.md).
-    _atomic_write(args.output_dir / "manifest.json", render_manifest_json())
-    _atomic_write_bytes(args.output_dir / "apple-touch-icon.png", apple_touch_icon_png_bytes())
-    _atomic_write_bytes(args.output_dir / "icon-512.png", app_icon_512_png_bytes())
+    atomic_write_text(args.output_dir / "manifest.json", render_manifest_json())
+    atomic_write_bytes(args.output_dir / "apple-touch-icon.png", apple_touch_icon_png_bytes())
+    atomic_write_bytes(args.output_dir / "icon-512.png", app_icon_512_png_bytes())
     install_favicon_files(args.output_dir)
     print(
         f"Wrote {args.output_dir}/index.html, data.json, manifest.json, "

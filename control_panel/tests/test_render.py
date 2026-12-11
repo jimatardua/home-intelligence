@@ -43,7 +43,7 @@ def test_render_html_includes_swipe_nav_with_no_next_page():
     # Control is the last page in PAGES -- no wraparound.
     html = render_html()
 
-    assert 'prevHref = "/energy-report/"' in html
+    assert 'prevHref = "/utilities/"' in html
     assert "nextHref = null" in html
 
 

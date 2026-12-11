@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 
 from energy_report.ha_recorder import get_latest_state, get_numeric_sensor_samples
 from site_shared.battery import BatteryStatus, read_battery
+from site_shared.values import float_or_none
 
 DEVICE_IDS: tuple[str, ...] = ("TH01", "TH02", "TH03")
 
@@ -158,15 +159,6 @@ def compute_data_freshness(
     )
 
 
-def _float_or_none(raw: str | None) -> float | None:
-    if raw is None:
-        return None
-    try:
-        return float(raw)
-    except ValueError:
-        return None
-
-
 def get_battery_statuses(conn: sqlite3.Connection, now_local: datetime) -> dict[str, BatteryStatus]:
     """Battery level + ok/low/not-reporting status for each of the 3
     devices, keyed by device id. Public because home_dashboard's battery
@@ -190,8 +182,8 @@ def get_current_readings(conn: sqlite3.Connection, now_local: datetime) -> dict[
     return {
         device_id: DeviceReading(
             label=DEVICE_LABELS[device_id],
-            temp_f=_float_or_none(get_latest_state(conn, _entity_id(device_id, "temperature"))),
-            humidity_pct=_float_or_none(get_latest_state(conn, _entity_id(device_id, "humidity"))),
+            temp_f=float_or_none(get_latest_state(conn, _entity_id(device_id, "temperature"))),
+            humidity_pct=float_or_none(get_latest_state(conn, _entity_id(device_id, "humidity"))),
             battery_pct=batteries[device_id].pct,
             battery_status=batteries[device_id].status,
         )
@@ -220,7 +212,7 @@ def get_collector_health(conn: sqlite3.Connection) -> CollectorHealth:
     return CollectorHealth(
         is_problem=problem_is_gap or problem_raw.lower() == "on",
         status=None if status_is_gap else status_raw,
-        seconds_since_last_reading=_float_or_none(seconds_raw),
+        seconds_since_last_reading=float_or_none(seconds_raw),
     )
 
 

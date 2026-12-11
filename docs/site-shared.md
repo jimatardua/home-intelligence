@@ -121,8 +121,9 @@ named (`disaggChart`/`peakChart`/`tempChart`, previously anonymous) so
 ### Navigation
 
 `nav.render_nav_html(active_page)` renders links for every page in
-`PAGES` (current page highlighted) -- 4 as of `control_panel`'s addition
-(`docs/control-panel.md`), originally 3. No manual light/dark/auto
+`PAGES` (current page highlighted) -- 5 as of `utilities_dashboard`'s
+addition (`docs/utilities-dashboard.md`, between Energy and Control), 4
+after `control_panel`'s (`docs/control-panel.md`), originally 3. No manual light/dark/auto
 control exists anywhere -- see
 "Theming," below -- so every page uses the shared component's default
 top-bar layout unmodified, including the kiosk (`home_dashboard`), which
@@ -200,7 +201,7 @@ suites (`rel="manifest"` / `rel="apple-touch-icon"` absent).
 
 ### Favicon
 
-All four pages (`/dashboard/`, `/cigars/`, `/energy-report/`, `/control/`)
+All five pages (`/dashboard/`, `/cigars/`, `/energy-report/`, `/utilities/`, `/control/`)
 share one tab icon, so they're recognizable in a tab bar but not
 distinguishable from each other. `favicon.render_favicon_links()` emits
 three `rel="icon"` tags (ico, svg, 32 px png) with **relative** hrefs, and
@@ -263,3 +264,12 @@ already proven working on the two lower-stakes pages by that point).
   loading this URL from a non-touch browser, not the kiosk itself. Not
   re-verified against the physical iPad specifically, but lower stakes
   than when it mattered on every kiosk load.
+
+### Shared helpers: `output` and `values` (2026-12-11)
+
+Every page had its own copy of an atomic file write (temp file +
+`os.replace`, so nginx never serves a half-written page) and of a
+"float or None" coercion for HA state strings. They now live once in
+`site_shared/output.py` (`atomic_write_text`, `atomic_write_bytes`) and
+`site_shared/values.py` (`float_or_none`, which also rejects bools), with
+their own tests; the five generators import them.

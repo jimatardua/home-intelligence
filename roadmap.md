@@ -110,6 +110,10 @@ Energy
   total in CCF to HA over MQTT. Built 2026-12-10, calibrated against the
   Enbridge bill and live 2026-12-11. See
   `docs/gas-meter.md`.
+- Utilities dashboard -- built 2026-12-11: `/utilities/` shows
+  electricity, water & sewer, and gas side by side (now, month to date
+  with cost estimates, 30-day daily bars), from HA's long-term statistics.
+  See `docs/utilities-dashboard.md`.
 - Emporia Vue
 - Physical outdoor weather sensor (e.g. Eve Weather, Matter-over-Thread) --
   the TOU report's outdoor-temperature chart currently reads

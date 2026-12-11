@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.60] - 2026-12-11
+- Add the Utilities page (`/utilities/`, `utilities_dashboard/`): electricity, water & sewer, and gas with current use, month-to-date cost estimates (RMP Schedule 1, SLC bill incl. fixed sewer, Enbridge rate GS) and 30-day daily bars, read from HA's long-term statistics. Adds a statistics reader to `energy_report/ha_recorder.py` and moves the pages' duplicated atomic-write and float helpers into `site_shared`. See `docs/utilities-dashboard.md`.
+
 ## [1.0.59] - 2026-12-11
 - Add `gas_collector`: reads the gas meter's Itron ERT radio (SCM+, ID 95768604) with rtlamr and an RTL-SDR dongle on mrteeny, and publishes the total in CCF (matching Enbridge's billing register, 1 ft³ per count) to Home Assistant over MQTT, with a radio watchdog and health entities. See `docs/gas-meter.md`.
 

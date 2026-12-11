@@ -10,19 +10,12 @@ changes.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
 from control_panel.render import render_html
 from site_shared.favicon import install_favicon_files
-
-
-def _atomic_write(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    os.rename(tmp, path)
+from site_shared.output import atomic_write_text
 
 
 def main() -> int:
@@ -30,7 +23,7 @@ def main() -> int:
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
 
-    _atomic_write(args.output_dir / "index.html", render_html())
+    atomic_write_text(args.output_dir / "index.html", render_html())
     install_favicon_files(args.output_dir)
     print(f"Wrote {args.output_dir}/index.html and favicon files")
     return 0

@@ -15,7 +15,7 @@ for concurrent read-only access alongside HA's own recorder process.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import json
@@ -498,3 +498,259 @@ def get_current_gated_temperature(
         except ValueError:
             continue
     return sum(present_values) / len(present_values) if present_values else None
+
+
+# --- Long-term statistics ---------------------------------------------------
+#
+# HA's `statistics` table holds one row per hour per statistic and
+# `statistics_short_term` one row per 5 minutes (kept ~10 days). A row's
+# `start_ts` is the START of its period (UTC epoch seconds); its `state` is
+# the sensor's value at the end of that period, and `sum` is HA's running
+# total of increases up to the end of that period. Confirmed against the live
+# database on domus (2026-12-11). Imported (external) statistics such as
+# `rocky_mountain_power:energy_consumption` use the same tables and columns.
+
+HOUR_SECONDS = 3600
+SHORT_TERM_SECONDS = 300
+
+# How to turn consecutive statistics rows into usage.
+#
+# MODE_SUM: the increase of HA's `sum` column. Right for statistics whose sum
+#   HA keeps correctly: `total_increasing` sensors (gas) and imported
+#   statistics (electricity).
+# MODE_REGISTER: the increase of the `state` column, treating any decrease as
+#   the register restarting from zero (so the increment is the new value).
+#   Right for a `total` sensor whose reset HA doesn't know about -- the water
+#   integration's billing_usage resets at each billing cycle but declares a
+#   calendar-month last_reset, so its `sum` drops at every cycle start.
+MODE_SUM = "sum"
+MODE_REGISTER = "register"
+
+
+@dataclass(frozen=True)
+class StatisticPoint:
+    start_ts: float
+    period_seconds: int
+    state: float | None
+    sum: float | None
+
+
+@dataclass(frozen=True)
+class DailyUsage:
+    """One local calendar day's usage from a statistic.
+
+    `amount` is None when no period of the day has data. `covered_hours` is
+    how much of the day the data spans; `expected_hours` is the day's length
+    (23 or 25 on DST days), or the part that has elapsed for today.
+    """
+
+    day: date
+    amount: float | None
+    covered_hours: float
+    expected_hours: float
+
+    @property
+    def complete(self) -> bool:
+        return self.amount is not None and self.covered_hours >= self.expected_hours - 1e-6
+
+
+def _statistic_meta_id(conn: sqlite3.Connection, statistic_id: str) -> int | None:
+    row = conn.execute(
+        "SELECT id FROM statistics_meta WHERE statistic_id = ?", (statistic_id,)
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _points(conn: sqlite3.Connection, table: str, meta_id: int, after_ts: float, before_ts: float,
+            period_seconds: int) -> list[StatisticPoint]:
+    rows = conn.execute(
+        f"SELECT start_ts, state, sum FROM {table} WHERE metadata_id = ? "
+        f"AND start_ts >= ? AND start_ts < ? ORDER BY start_ts",
+        (meta_id, after_ts, before_ts),
+    ).fetchall()
+    return [StatisticPoint(r[0], period_seconds, r[1], r[2]) for r in rows]
+
+
+def _hourly_with_baseline(conn: sqlite3.Connection, meta_id: int, start_ts: float, end_ts: float) -> list[StatisticPoint]:
+    """The newest hourly row before `start_ts` (the baseline the first
+    increment is measured from), then every hourly row in [start_ts, end_ts)."""
+    baseline = conn.execute(
+        "SELECT start_ts, state, sum FROM statistics WHERE metadata_id = ? AND start_ts < ? "
+        "ORDER BY start_ts DESC LIMIT 1",
+        (meta_id, start_ts),
+    ).fetchone()
+    points = [StatisticPoint(baseline[0], HOUR_SECONDS, baseline[1], baseline[2])] if baseline else []
+    return points + _points(conn, "statistics", meta_id, start_ts, end_ts, HOUR_SECONDS)
+
+
+def get_statistic_points(
+    conn: sqlite3.Connection, statistic_id: str, start: datetime, end: datetime
+) -> list[StatisticPoint]:
+    """Hourly rows covering [start, end), extended with 5-minute rows for the
+    stretch after the last hourly row, plus the one row before `start` (the
+    baseline the first increment is measured from).
+
+    Hourly rows are preferred wherever they exist; short-term rows only fill
+    the most recent, not-yet-compiled hour(s). [] if the statistic is unknown.
+    """
+    meta_id = _statistic_meta_id(conn, statistic_id)
+    if meta_id is None:
+        return []
+    start_ts, end_ts = start.timestamp(), end.timestamp()
+    points = _hourly_with_baseline(conn, meta_id, start_ts, end_ts)
+    if points and points[0].start_ts >= start_ts:
+        # No hourly row before the window: the statistic is newer than it.
+        # Its first hourly row would otherwise only serve as the baseline and
+        # lose its own usage, so take the earliest 5-minute row inside that
+        # hour (if still kept) as the baseline instead.
+        first = _points(conn, "statistics_short_term", meta_id, points[0].start_ts,
+                        points[0].start_ts + HOUR_SECONDS, SHORT_TERM_SECONDS)
+        if first:
+            points = [first[0]] + points
+
+    # With no hourly row at all (a statistic only minutes old), the first
+    # short-term row becomes the baseline.
+    short_after = points[-1].start_ts + HOUR_SECONDS if points else start_ts - SHORT_TERM_SECONDS
+    short = _points(conn, "statistics_short_term", meta_id, short_after, end_ts, SHORT_TERM_SECONDS)
+    return points + short
+
+
+@dataclass(frozen=True)
+class StatisticIncrement:
+    """Usage between the end of the previous point and the end of `point`.
+
+    `covered_seconds` is how much time that usage spans, capped at the
+    point's own period: a gap before the point (missing hours) is not
+    counted as covered, and a baseline that ends partway through the
+    point's period (a statistic's first hour) covers only the remainder.
+    """
+
+    point: StatisticPoint
+    amount: float
+    covered_seconds: float
+
+
+def statistic_increments(points: list[StatisticPoint], mode: str) -> list[StatisticIncrement]:
+    """One increment for every point after the first. The first point is only
+    a baseline; its own period's usage is unknown, so it is not returned. A
+    missing value on either side, or a negative `sum` change, yields no
+    increment for that point."""
+    if mode not in (MODE_SUM, MODE_REGISTER):
+        raise ValueError(f"unknown mode {mode!r}")
+    increments: list[StatisticIncrement] = []
+    for previous, current in zip(points, points[1:]):
+        if mode == MODE_SUM:
+            if previous.sum is None or current.sum is None:
+                continue
+            delta = current.sum - previous.sum
+            if delta < 0:
+                continue
+        else:
+            if previous.state is None or current.state is None:
+                continue
+            delta = current.state - previous.state
+            if delta < 0:
+                delta = current.state  # the register restarted from zero
+        previous_end = previous.start_ts + previous.period_seconds
+        current_end = current.start_ts + current.period_seconds
+        covered = max(0.0, min(current_end - previous_end, current.period_seconds))
+        increments.append(StatisticIncrement(current, delta, covered))
+    return increments
+
+
+def _local_day_bounds(day: date, tz: ZoneInfo) -> tuple[datetime, datetime]:
+    start = datetime(day.year, day.month, day.day, tzinfo=tz)
+    nxt = day + timedelta(days=1)
+    return start, datetime(nxt.year, nxt.month, nxt.day, tzinfo=tz)
+
+
+def get_daily_usage(
+    conn: sqlite3.Connection,
+    statistic_id: str,
+    first_day: date,
+    last_day: date,
+    now: datetime,
+    mode: str = MODE_SUM,
+    tz: ZoneInfo = LOCAL_TZ,
+) -> list[DailyUsage]:
+    """Usage per local calendar day, first_day..last_day inclusive, from a
+    statistic. Day boundaries are local midnights, so DST days are 23 or 25
+    hours long. Days with no data have amount None -- a gap, never a 0."""
+    if last_day < first_day:
+        return []
+    window_start, _ = _local_day_bounds(first_day, tz)
+    _, window_end = _local_day_bounds(last_day, tz)
+    points = get_statistic_points(conn, statistic_id, window_start, min(window_end, now))
+
+    amounts: dict[date, float] = {}
+    covered: dict[date, float] = {}
+    for inc in statistic_increments(points, mode):
+        day = datetime.fromtimestamp(inc.point.start_ts, tz).date()
+        if not first_day <= day <= last_day:
+            continue
+        amounts[day] = amounts.get(day, 0.0) + inc.amount
+        covered[day] = covered.get(day, 0.0) + inc.covered_seconds / HOUR_SECONDS
+
+    result: list[DailyUsage] = []
+    day = first_day
+    while day <= last_day:
+        day_start, day_end = _local_day_bounds(day, tz)
+        # Timestamps, not datetime subtraction: two aware datetimes sharing a
+        # tzinfo subtract in wall-clock time, which is 24 h on a DST day.
+        span_end_ts = min(day_end.timestamp(), now.timestamp())
+        expected = max(0.0, (span_end_ts - day_start.timestamp()) / HOUR_SECONDS)
+        result.append(
+            DailyUsage(
+                day=day,
+                amount=amounts.get(day),
+                covered_hours=covered.get(day, 0.0),
+                expected_hours=expected,
+            )
+        )
+        day += timedelta(days=1)
+    return result
+
+
+def get_statistic_hourly_amounts(
+    conn: sqlite3.Connection, statistic_id: str, start: datetime, end: datetime, mode: str = MODE_SUM,
+    tz: ZoneInfo = LOCAL_TZ,
+) -> list[tuple[datetime, float]]:
+    """(local hour start, usage) for each hourly row in [start, end). Only
+    hourly rows: callers billing by the hour (electricity tariffs) need whole
+    hours, not the 5-minute tail."""
+    meta_id = _statistic_meta_id(conn, statistic_id)
+    if meta_id is None:
+        return []
+    points = _hourly_with_baseline(conn, meta_id, start.timestamp(), end.timestamp())
+    return [
+        (datetime.fromtimestamp(inc.point.start_ts, tz), inc.amount)
+        for inc in statistic_increments(points, mode)
+        if inc.point.start_ts >= start.timestamp()
+    ]
+
+
+def get_latest_statistic_time(conn: sqlite3.Connection, statistic_id: str) -> datetime | None:
+    """End of the newest hourly or 5-minute period recorded for a statistic
+    (the "data as of" time), or None."""
+    meta_id = _statistic_meta_id(conn, statistic_id)
+    if meta_id is None:
+        return None
+    ends = []
+    for table, period in (("statistics", HOUR_SECONDS), ("statistics_short_term", SHORT_TERM_SECONDS)):
+        row = conn.execute(f"SELECT MAX(start_ts) FROM {table} WHERE metadata_id = ?", (meta_id,)).fetchone()
+        if row and row[0] is not None:
+            ends.append(row[0] + period)
+    return datetime.fromtimestamp(max(ends), LOCAL_TZ) if ends else None
+
+
+def get_numeric_change(
+    conn: sqlite3.Connection, entity_id: str, start: datetime, end: datetime
+) -> float | None:
+    """How much a numeric sensor's state rose between two instants (its value
+    at-or-before `end` minus its value at-or-before `start`). None if either
+    end has no numeric value, or if it fell (a reset, not usage)."""
+    before = _numeric_value_at_or_before(conn, entity_id, start)
+    after = _numeric_value_at_or_before(conn, entity_id, end)
+    if before is None or after is None or after < before:
+        return None
+    return after - before
