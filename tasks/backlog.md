@@ -10,3 +10,7 @@
 - [2026-12-03] Optional: block the rear spotlights' internet access on the GFiber router to protect local control (roadmap.md:244) (status: open)
 - [2026-12-03] Optional: route Alexa through HA instead of brand skills; check alexa_smart_home_bridge/ coverage first (roadmap.md:247) (status: open)
 - [2026-12-03] Upgrade HA core on domus from 2026.7.2 to 2026.11+ before taking tuya-local updates past 2026.8.0 (roadmap.md:250; hardware.md:177) (status: open)
+- [2026-12-10] Merge gas_collector's and govee_collector's duplicated MQTT setup and watchdog health logic into one shared module, after gas_collector has run live for a while (gas_collector/health.py docstring) (status: open)
+- [2026-12-10] Gas cost in dollars from the gas_meter total. The 12/09/2026 Enbridge bill (rate GS) gives about $1.04/CCF all-in: $10.2488/DTH × 0.090934 DTH/CCF = $0.932/CCF before 5.6% sales tax and 6% Salt Lake City energy tax, plus a $6.75/month basic fee. The gas price is a quarterly pass-through, so re-derive it from each new bill (status: open)
+- [2026-12-10] Gas usage tile or chart on home_dashboard (status: open)
+- [2026-12-11] Set up HA's Energy Dashboard (never configured on domus) with sensor.gas_meter_total as the gas source, at about $1.04/CCF until the cost item lands (docs/gas-meter.md) (status: open)

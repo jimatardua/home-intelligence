@@ -1,0 +1,24 @@
+[Unit]
+Description=Gas meter reader (rtlamr on the Itron ERT -> MQTT)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jramsey
+Group=jramsey
+WorkingDirectory=/opt/home-intelligence
+Environment=MQTT_HOST=domus.ardua.lan
+Environment=MQTT_USERNAME=gas-collector
+EnvironmentFile=-/etc/gas-collector.env
+ExecStart=/usr/bin/python3 -m gas_collector
+Restart=always
+RestartSec=10
+# SIGTERM goes to the collector only; it stops rtlamr and rtl_tcp itself.
+# Anything still alive after TimeoutStopSec is SIGKILLed -- rtl_tcp was
+# seen ignoring SIGTERM on 2026-12-10, and must not block a restart.
+KillMode=mixed
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

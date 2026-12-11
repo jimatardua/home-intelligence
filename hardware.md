@@ -114,6 +114,21 @@
   rather than here, since it's an infrastructure/watchdog concern, not
   application code in this repo.
 
+## Gas Meter
+
+- Schlumberger 400A diaphragm gas meter (cubic feet, rated 400 ft³/h)
+  with an Itron 100G DLS datalogging ERT radio module, ID `95768604`,
+  ERT type 12. Utility: Enbridge Gas Utah, which reads it monthly by
+  drive-by truck and has no API.
+- Nooelec NESDR SMArt v5 USB software-defined radio on mrteeny, with the
+  kit's short UHF whip on the magnetic base by the glass wall facing the
+  meter (~20 ft). Receives the module's unencrypted SCM+ broadcasts
+  (~915 MHz) every 15 s to 2 min. Runs `gas_collector` -- see
+  `docs/gas-meter.md`.
+- One ERT count is 1 ft³, and the counter is the register Enbridge bills
+  from. The mechanical dials read 100,000 ft³ higher (calibrated against the
+  bill, 2026-12-11).
+
 ## Cigar Storage Monitoring
 
 - 3x Govee H5075 Bluetooth LE thermo-hygrometer -- `TH01` in the Whynter

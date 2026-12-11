@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.59] - 2026-12-11
+- Add `gas_collector`: reads the gas meter's Itron ERT radio (SCM+, ID 95768604) with rtlamr and an RTL-SDR dongle on mrteeny, and publishes the total in CCF (matching Enbridge's billing register, 1 ft³ per count) to Home Assistant over MQTT, with a radio watchdog and health entities. See `docs/gas-meter.md`.
+
 ## [1.0.58] - 2026-12-03
 - Add a Backlog section to `roadmap.md`: move the camera smart plug and patio switch to ComancheIOT, plus three optional Tuya/Alexa/HA follow-ups.
 
