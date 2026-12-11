@@ -379,12 +379,55 @@ def water_summary(conn: sqlite3.Connection, now: datetime) -> UtilitySummary:
 
 # --- gas --------------------------------------------------------------------------
 
-def _gas_flow_text(conn: sqlite3.Connection, now: datetime) -> str:
+def _gas_flow_ft3_per_hour(conn: sqlite3.Connection, now: datetime) -> float | None:
+    """Average flow over the last GAS_FLOW_WINDOW, from the raw readings."""
     change_ccf = get_numeric_change(conn, GAS_STATISTIC, now - GAS_FLOW_WINDOW, now)
     if change_ccf is None:
-        return "--"
-    per_hour = change_ccf * FT3_PER_CCF * (timedelta(hours=1) / GAS_FLOW_WINDOW)
-    return f"{per_hour:,.0f} ft³/h"
+        return None
+    return change_ccf * FT3_PER_CCF * (timedelta(hours=1) / GAS_FLOW_WINDOW)
+
+
+def _gas_flow_text(conn: sqlite3.Connection, now: datetime) -> str:
+    per_hour = _gas_flow_ft3_per_hour(conn, now)
+    return "--" if per_hour is None else f"{per_hour:,.0f} ft³/h"
+
+
+def _gas_problem(conn: sqlite3.Connection) -> str | None:
+    if not _is_on(conn, GAS_COLLECTOR_PROBLEM):
+        return None
+    status = get_latest_state(conn, GAS_COLLECTOR_STATUS) or "unknown"
+    return f"Gas collector on mrteeny reports a problem (status: {status})."
+
+
+@dataclass(frozen=True)
+class GasNow:
+    """Gas use right now, for a compact tile (home_dashboard)."""
+
+    today_ccf: float | None
+    today_partial: bool  # the data starts partway through today
+    today_dollars: float | None  # usage charge with taxes, no prorated fee
+    flow_ft3_per_hour: float | None
+    level: str
+    problem: str | None
+
+
+def gas_now(conn: sqlite3.Connection, now: datetime) -> GasNow:
+    today = now.date()
+    [t] = get_daily_usage(conn, GAS_STATISTIC, today, today, now, mode=MODE_SUM)
+    dollars = None
+    if t.amount is not None:
+        try:
+            dollars = estimate_gas_cost(t.amount, today, 0).usage_dollars
+        except NoGasTariffError:
+            dollars = None
+    return GasNow(
+        today_ccf=t.amount,
+        today_partial=t.amount is not None and not t.complete,
+        today_dollars=dollars,
+        flow_ft3_per_hour=_gas_flow_ft3_per_hour(conn, now),
+        level=freshness_level("gas", get_latest_statistic_time(conn, GAS_STATISTIC), now),
+        problem=_gas_problem(conn),
+    )
 
 
 def gas_summary(conn: sqlite3.Connection, now: datetime) -> UtilitySummary:
@@ -417,18 +460,13 @@ def gas_summary(conn: sqlite3.Connection, now: datetime) -> UtilitySummary:
         except NoGasTariffError:
             cost = None
 
-    problem = None
-    if _is_on(conn, GAS_COLLECTOR_PROBLEM):
-        status = get_latest_state(conn, GAS_COLLECTOR_STATUS) or "unknown"
-        problem = f"Gas collector on mrteeny reports a problem (status: {status})."
-
     return UtilitySummary(
         key="gas",
         label="Gas",
         unit=unit,
         level=freshness_level("gas", as_of, now),
         as_of_text=_fmt_as_of(as_of, now),
-        problem=problem,
+        problem=_gas_problem(conn),
         headline=headline,
         lines=lines,
         month=_month_lines(days, yesterday, today, unit, cost, "Cost est. (incl. tax)"),

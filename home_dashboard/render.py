@@ -24,6 +24,8 @@ from site_shared import favicon, nav, theme
 from site_shared.battery import STATUS_LOW, STATUS_NOT_REPORTING, BatteryStatus, battery_alert_message
 from site_shared.theme import DARK as DARK_THEME
 
+from utilities_dashboard.summary import LEVEL_NO_DATA, LEVEL_STALE, GasNow
+
 from home_dashboard.icons import load_icon_sprite
 from home_dashboard.temp_history import OUTDOOR_TEMP_HISTORY_HOURS
 
@@ -114,6 +116,7 @@ class DashboardContext:
     forecast_periods: list[ForecastPeriodView] = field(default_factory=list)
     outdoor_temp_history: list[TempHistoryPoint] = field(default_factory=list)
     carport_temp_f: float | None = None  # south side, only while a Tesla's parked there
+    gas: GasNow | None = None  # from utilities_dashboard; None when not read
     batteries: list[BatteryStatus] = field(default_factory=list)  # bottom strip, in display order
 
 
@@ -192,6 +195,29 @@ def _battery_alert_dict(ctx: DashboardContext) -> dict | None:
     return {"severity": severity, "text": text}
 
 
+# Below this, the furnace and water heater are both off (pilot lights and
+# meter resolution: the ERT counts whole ft³).
+GAS_FLOWING_MIN_FT3_PER_HOUR = 1.0
+
+
+def _gas_tile_dict(gas: GasNow | None) -> dict:
+    """The gas tile's text. A problem or stale data takes over the sub-line
+    (shown in the warning color), since a quiet tile would otherwise look
+    like "no gas used"."""
+    if gas is None:
+        return {"value": "--", "sub": "", "warn": False}
+    value = "--" if gas.today_ccf is None else f"{gas.today_ccf:.2f} CCF"
+    if gas.problem is not None or gas.level in (LEVEL_STALE, LEVEL_NO_DATA):
+        return {"value": value, "sub": "Gas meter not reporting", "warn": True}
+    parts = []
+    if gas.today_dollars is not None:
+        parts.append(f"${gas.today_dollars:.2f}" + (" since data began" if gas.today_partial else ""))
+    if gas.flow_ft3_per_hour is not None:
+        flowing = gas.flow_ft3_per_hour >= GAS_FLOWING_MIN_FT3_PER_HOUR
+        parts.append(f"flowing {gas.flow_ft3_per_hour:,.0f} ft³/h" if flowing else "not flowing now")
+    return {"value": value, "sub": " · ".join(parts), "warn": False}
+
+
 def _data_dict(ctx: DashboardContext) -> dict:
     return {
         "generated_at": ctx.generated_at.isoformat(),
@@ -211,6 +237,7 @@ def _data_dict(ctx: DashboardContext) -> dict:
         "sunset": _fmt_time(ctx.sunset),
         "usage_today_ac_kwh": ctx.usage_today_ac_kwh,
         "usage_today_ev_kwh": ctx.usage_today_ev_kwh,
+        "gas": _gas_tile_dict(ctx.gas),
         "forecast": [
             {
                 "name": p.name,
@@ -336,7 +363,7 @@ body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .clock-block{{text-align:right}}
 .clock{{font-size:min(5.6vw,48px);font-weight:800;line-height:1;letter-spacing:-1px}}
 .date{{font-size:min(2vw,16px);color:var(--muted);margin-top:2px}}
-.cards{{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap)}}
+.cards{{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap)}}
 .card{{background:var(--card);border-radius:var(--r);padding:3vh 2vw}}
 .card .label{{font-size:min(2vw,13px);color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px}}
 .card .value{{font-size:min(5vw,40px);font-weight:700}}
@@ -412,6 +439,11 @@ body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
     <div class="label">A/C + EV Today (est.)</div>
     <div class="value" id="usage-value">--</div>
     <div class="sub">Estimate of these two loads only, not total house usage</div>
+  </div>
+  <div class="card">
+    <div class="label">Gas Today</div>
+    <div class="value" id="gas-value">--</div>
+    <div class="sub" id="gas-sub"></div>
   </div>
 </div>
 
@@ -554,6 +586,12 @@ function applyData(d) {{
 
   const usageTotal = (d.usage_today_ac_kwh || 0) + (d.usage_today_ev_kwh || 0);
   document.getElementById('usage-value').textContent = usageTotal.toFixed(1) + ' kWh';
+
+  const gas = d.gas || {{value: '--', sub: '', warn: false}};
+  document.getElementById('gas-value').textContent = gas.value;
+  const gasSubEl = document.getElementById('gas-sub');
+  gasSubEl.textContent = gas.sub;
+  gasSubEl.classList.toggle('warn', !!gas.warn);
 
   const forecastEl = document.getElementById('forecast');
   forecastEl.innerHTML = '';

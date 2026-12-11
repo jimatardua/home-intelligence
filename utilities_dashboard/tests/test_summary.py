@@ -25,6 +25,7 @@ from utilities_dashboard.summary import (
     build_summaries,
     electricity_summary,
     freshness_level,
+    gas_now,
     gas_summary,
     water_summary,
 )
@@ -273,3 +274,34 @@ def test_gas_collector_problem_is_reported(recorder):
 
 def test_build_summaries_returns_all_three_in_order(recorder):
     assert [s.key for s in build_summaries(recorder.conn, NOW)] == ["electricity", "water", "gas"]
+
+
+# --- gas_now (home_dashboard's tile) -------------------------------------------
+
+def test_gas_now_on_the_first_day(recorder):
+    _gas_first_day(recorder)
+
+    g = gas_now(recorder.conn, NOW)
+
+    assert g.today_ccf == pytest.approx(0.36)
+    assert g.today_partial
+    # Usage only, with taxes: 0.36 CCF × $10.2488/DTH × 0.090934 × 1.116.
+    assert g.today_dollars == pytest.approx(0.36 * 10.2488 * 0.090934 * 1.116)
+    assert g.flow_ft3_per_hour == pytest.approx(88)
+    assert g.level == LEVEL_OK
+    assert g.problem is None
+
+
+def test_gas_now_without_data(recorder):
+    g = gas_now(recorder.conn, NOW)
+
+    assert (g.today_ccf, g.today_dollars, g.flow_ft3_per_hour) == (None, None, None)
+    assert g.level == LEVEL_NO_DATA
+    assert not g.today_partial
+
+
+def test_gas_now_reports_a_collector_problem(recorder):
+    recorder.state(GAS_COLLECTOR_PROBLEM, "on", NOW)
+    recorder.state(GAS_COLLECTOR_STATUS, "no_radio", NOW)
+
+    assert gas_now(recorder.conn, NOW).problem == "Gas collector on mrteeny reports a problem (status: no_radio)."

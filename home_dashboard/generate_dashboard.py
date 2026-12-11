@@ -39,6 +39,7 @@ from site_shared.battery import BatteryStatus, read_battery
 from site_shared.favicon import install_favicon_files
 from site_shared.output import atomic_write_bytes, atomic_write_text
 from site_shared.values import float_or_none
+from utilities_dashboard.summary import gas_now
 
 OUTDOOR_TEMP_ENTITY = "sensor.eve_weather_20ebs9901_temperature"
 OUTDOOR_HUMIDITY_ENTITY = "sensor.eve_weather_20ebs9901_humidity"
@@ -121,6 +122,7 @@ def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
         for p in get_recent_outdoor_temps(conn, now_local, hours=OUTDOOR_TEMP_HISTORY_HOURS)
     ]
     carport_temp_f = get_current_carport_temp(conn)
+    gas = gas_now(conn, now_local)
 
     return DashboardContext(
         generated_at=now_local,
@@ -142,6 +144,7 @@ def _build_context(db_path: Path, output_dir: Path) -> DashboardContext:
         forecast_periods=forecast_periods,
         outdoor_temp_history=temp_history,
         carport_temp_f=carport_temp_f,
+        gas=gas,
     )
 
 
