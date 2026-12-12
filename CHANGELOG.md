@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.63] - 2026-12-11
+- Add the Cars page (`/cars/`, `cars_dashboard/`, also in the kiosk's swipe order): both Teslas' battery, charging, location, locks and tire rotation; home charging per car per month with its cost on RMP's standard plan (what the charging added to the bill) and cost per mile; the Wall Connector's live session and lifetime energy (newly added to HA); and trends for estimated range at 100%, drain while parked, and efficiency vs. outside temperature. Charging energy comes from each car's battery counter and the Wall Connector meter, not Fleet's charger power, which overcounts after a car sleeps (backlog item for the energy report). See `docs/cars-dashboard.md`.
+
 ## [1.0.62] - 2026-12-11
 - Add tire rotation buttons to the home dashboard's bottom strip: one per Tesla within 500 mi of, or past, its next rotation (every 6,250 mi), yellow before due and red after. Two taps record the car's current odometer through a new control panel endpoint (`POST /control/api/tire-rotation/<car>`). Odometers come from the Tesla Fleet sensors (newly enabled); rotations are kept in a log on domus. New `tire_rotation/` package with a `log_rotation` CLI. See `docs/tire-rotation.md`.
 

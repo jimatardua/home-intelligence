@@ -301,7 +301,11 @@ stdlib-only in production; pytest is a dev-only dependency in a scoped
   nameplate-derived constant draw, not measured power -- real compressor
   draw varies with outdoor temperature and duty cycle. EV charging is
   zero-order-hold integration of sparse instantaneous power samples, not a
-  continuous reading.
+  continuous reading. **It overcounts when a car falls asleep right after
+  charging**: HA holds the last charging power until the car wakes (14-16
+  phantom hours at 7 kW on 2026-12-01 and 12-02). The Cars page uses each
+  car's `charge_energy_added` counter instead; see `docs/cars-dashboard.md`
+  and the backlog.
 - **EV charger sensors are mostly `unknown`/`unavailable` today**, with only
   occasional real readings -- the report explicitly shows "no on-peak
   charging observed yet" rather than a misleading `$0` savings for a lever

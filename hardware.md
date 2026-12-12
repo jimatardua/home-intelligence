@@ -238,6 +238,13 @@ Pool house panel
 
 Tesla Wall Connector connected through pool house panel.
 
+- Gen 3, on the `ComancheIOT` SSID at `10.0.128.108` (DHCP reservation in the
+  GFiber app, set 2026-12-11), firmware 26.42.0. Local read-only API, no
+  auth: `/api/1/version`, `/vitals`, `/lifetime`, `/wifi_status`. In HA as the
+  core Tesla Wall Connector integration since 2026-12-11. Both cars charge
+  only from it. Its `total_power` sensor overstates on this split-phase
+  circuit; the energy counters are right. See `docs/cars-dashboard.md`.
+
 ## Planned
 
 - Emporia Vue

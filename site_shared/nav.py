@@ -17,6 +17,7 @@ PAGES: dict[str, tuple[str, str]] = {
     "cigars": ("/cigars/", "Cigars"),
     "energy-report": ("/energy-report/", "Energy"),
     "utilities": ("/utilities/", "Utilities"),
+    "cars": ("/cars/", "Cars"),
     "control": ("/control/", "Control"),
 }
 

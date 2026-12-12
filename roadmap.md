@@ -114,6 +114,11 @@ Energy
   electricity, water & sewer, and gas side by side (now, month to date
   with cost estimates, 30-day daily bars), from HA's long-term statistics.
   See `docs/utilities-dashboard.md`.
+- Cars dashboard -- built 2026-12-11: `/cars/` shows both Teslas (battery,
+  charging, locks, tire rotation), home charging and its cost per car per
+  month, the Wall Connector (added to HA the same day), and trends for
+  battery health, drain while parked and efficiency vs. temperature.
+  See `docs/cars-dashboard.md`.
 - Emporia Vue
 - Physical outdoor weather sensor (e.g. Eve Weather, Matter-over-Thread) --
   the TOU report's outdoor-temperature chart currently reads

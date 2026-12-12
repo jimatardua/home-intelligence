@@ -1,65 +1,118 @@
-# Plan: Tire rotation alert on the home dashboard
+# Plan: Cars page (both Teslas)
 
-Status: **approved by Jim 2026-12-11** ("build that"). Branch `feat/tire-rotation-alert`.
-(The utilities-dashboard plan and its review are in git history: `git show v1.0.61:tasks/todo.md`.)
+Status: **approved by Jim 2026-12-11.** Branch `feat/cars-page`.
+(The tire-rotation plan and its review are in git history: `git show v1.0.62:tasks/todo.md`.)
 
 ## Goal
 
-Tell the household when either Tesla is due for a tire rotation, from the cars' real odometers, without a page of its own: one line in the home dashboard's bottom strip, beside the battery message.
+A sixth page in the dashboard family, `https://domus.ardua.com/cars/` (nav label "Cars"), for both Model Ys: how each car is right now, how far it's driven, what home charging costs, and slower trends (efficiency in the cold, overnight drain, battery health).
 
-## Facts this rests on (checked live 2026-12-11)
+Jim picked metrics #2–#8 from the first list. Dropped: #9 (garage/trip stats: both cars sleep in the carport every night) and TOU-based charging cost (see below).
 
-- `sensor.jim_s_tesla_odometer` / `sensor.irina_s_tesla_odometer` (tesla_fleet, `mi`, `total_increasing`). Disabled by default; enabled today. Irina's first reading 33,161.49 mi.
-- They go `unknown` whenever Tesla Fleet reloads (the Wi-Fi-arrival automation does this regularly) and only update while the car is awake. A sleeping car isn't driving, so its last number stays correct.
-- Recorder keeps **365 days** (`purge_keep_days: 365`), so the last real number is always in `states`.
-- Rotations: Jim's Tesla 2026-12-10 (odometer not captured: sensor was off); Irina's Tesla 2026-12-11 (today, odometer from HA history once it's back).
+## Facts checked live (2026-12-11)
 
-## Design
+- **Rate plan: standard Schedule 1 (tiered), not TOU.** The TOU report agrees with Jim: over 153 days TOU would have saved $10.19 in total (and costs $2.63 *more* so far in December); the annual projection is a wash. On the standard plan, *when* a car charges doesn't change the price, so the cars' scheduled-charging windows are harmless but irrelevant. Charging cost is priced at standard rates.
+- **Wall Connector:** Gen 3, `10.0.128.108` on `ComancheIOT`, firmware 26.42.0, reachable from domus. Local API (`/api/1/vitals`, `/lifetime`, `/wifi_status`), no auth. Lifetime: **5,975 kWh**, 760 sessions, ~756 h charging. Live: voltage, current, session kWh, temperatures. **Not in HA yet** (no `tesla_wall_connector` entry). It does **not** say which car is plugged in.
+- **Tesla Fleet history since 2026-07-13**, both cars: `charger_power`, `charge_energy_added` (resets each session), `battery_level`, `battery_range`, `outside_temperature`, `charging`, `charge_cable`, location, locks/doors/windows. Recorder keeps 365 days.
+- **Odometers only since 2026-12-11** (enabled today), so anything per-mile starts now.
+- Jim's Tesla 7,320 mi (2026 red), Irina's Tesla ~33,204 mi (2023 gray). Both charge only at home, only on this one Wall Connector (Jim; the mobile connectors haven't been used), so its total is all of the cars' charging.
+- Each new page needs an nginx `location` and a new bind mount on `ha-proxy`, which means recreating the container (as for every page so far).
 
-- **`tire_rotation/` package** (pure logic + a small CLI), imported by `home_dashboard` like `site_shared`.
-  - `CARS`: key → label + odometer entity. `ROTATION_INTERVAL_MI = 6250` (Tesla's Model Y guidance), `DUE_SOON_MI = 500`.
-  - **Log file** `/opt/home-intelligence/data/tire_rotations.json`, outside every rsync'd package dir so no deploy can delete it. One entry per rotation: car, date, odometer, note.
-  - `classify(...)` per car → `ok` / `due_soon` / `overdue` / `not_logged` / `no_odometer` / `log_mismatch` (odometer below the logged reading: a typo, never "negative miles").
-  - `tire_alert_message(...)` → one `(severity, text)` or None, worst first, like `battery_alert_message`.
-  - `python3 -m tire_rotation.log_rotation --car irina --date 2026-12-11 [--at HH:MM | --odometer N]`: odometer defaults to HA's last real reading at or before the given time, and prints when that reading was taken. Refuses a duplicate car+date unless `--replace`.
-- **Dashboard**: `generate_dashboard` reads the log and odometers, `render` adds `tire_alert` to `data.json` and draws it in the strip. A missing log = nothing logged; an unreadable log shows "Tire rotation log unreadable", never silence.
+## Page design
+
+Same family as the others: Python on domus, cron every 5 min, reads HA's recorder read-only, writes `index.html` + `data.json`, page refetches `data.json`, hand-rolled SVG charts, shared nav/theme from `site_shared`. Two car cards side by side (stacked on a phone), then a charging section, then trends.
+
+**Car card** (one per car), now:
+- Battery % (bar) and range; charge limit; charging state (if charging: kW and kWh this session).
+- Where it is (Carport / away) and "all closed": locked, windows, doors, frunk, trunk, charge port. One line, red only when something's open or unlocked.
+- Tire rotation: miles to go (from `tire_rotation`, always shown here).
+- How fresh the data is (Fleet only updates while the car is awake).
+
+**This month**, per car and combined (calendar month, last month alongside for comparison):
+- Miles driven (odometer; from 2026-12-11).
+- Home charging: kWh and **cost at standard rates**.
+- Cost per mile, once there are miles to divide by.
+
+**Charging** (Wall Connector):
+- Live session: which car (from Fleet's charging state), kW, kWh so far, duration.
+- Lifetime kWh and sessions.
+- Charging efficiency per car: energy into the battery ÷ energy from the wall, monthly.
+
+**Trends** (from July unless noted):
+- Daily home-charging kWh per car, 30 days (stacked bars).
+- Efficiency, mi/kWh per week vs. average outside temperature, from today.
+- Overnight drain: % lost per night while parked and not charging, weekly median per car.
+- Battery health: estimated full-charge range = range ÷ battery %, daily median per car, since July.
+
+## How each metric is computed (and its limits)
+
+| Metric | Source | Honest limits |
+|---|---|---|
+| Miles | odometer deltas | starts 2026-12-11; a car asleep all day = 0, correctly |
+| Home kWh per car | integrate each car's `charger_power` (same as `energy_report`'s EV numbers), July onward | an estimate from ~10-min Fleet samples; cross-checked against the Wall Connector once it's in HA |
+| Charging cost | what the cars added to each month's bill: Schedule 1 cost(house) − cost(house − EV kWh), via `energy_report.billing` | before taxes/fees (same as the Utilities page; RMP taxes are a backlog item); tier boundaries by calendar month |
+| Cost per mile | cost ÷ miles | needs a few weeks of miles before it means much |
+| Charging efficiency | `charge_energy_added` (battery side) ÷ wall kWh | wall side is an estimate until the Wall Connector is in HA |
+| Efficiency vs temperature | miles ÷ wall kWh per week, vs car's outside temp | weekly, not per trip (no trip data while asleep); includes charging losses, so it won't match the car's own Wh/mi |
+| Overnight drain | battery % drop between last reading before and first after an overnight period with no charging | readings only while awake; nights with charging are skipped |
+| Battery health | `battery_range` ÷ `battery_level` × 100 | rated range, not a capacity test; noisy day to day, meaningful over months |
+
+## Wall Connector: how to bring it in
+
+**Recommended: HA's built-in Tesla Wall Connector integration** (local polling, no cloud, no new code). It adds lifetime energy (`total_increasing`, so HA keeps long-term statistics), power, session energy, voltage, current, temperatures and connected/contactor state. The page reads it from the recorder like everything else.
+- Needs: adding the integration in HA (Settings → Devices & services → Add → Tesla Wall Connector → `10.0.128.108`); I can do it via HA's API with Jim's OK, or Jim clicks through it.
+- **Jim:** a DHCP reservation for `10.0.128.108` in the GFiber app, so the address can't change.
+- History only from when it's added; July–now stays on the Fleet estimate (labelled), and the first months overlap so the two can be compared.
+
+## Code
+
+- `cars_dashboard/` (new, mirrors `utilities_dashboard/`): `summary.py` (all metrics, pure functions over recorder reads), `render.py`, `generate_dashboard.py`, `deploy.sh`, `tests/` against a fixture recorder.
+- Reuses `energy_report.ha_recorder` / `billing` / `tariffs` / `disaggregation`, `tire_rotation`, `site_shared` (nav, theme, output, values). `site_shared.nav.PAGES` gains `"cars"` (also joins the kiosk's swipe order).
+- Docs: `docs/cars-dashboard.md`, `docs/site-shared.md` (PAGES), `hardware.md` (Wall Connector IP), CHANGELOG/VERSION at merge.
 
 ## Steps
 
-- [x] `energy_report/ha_recorder.py`: `get_last_numeric_value_at_or_before` (value + timestamp, skips gap states)
-- [x] `tire_rotation/rotations.py`: cars, log load/save (atomic), classification, alert text
-- [x] `tire_rotation/log_rotation.py`: CLI
-- [x] `home_dashboard`: context field, data.json key, strip message + CSS
-- [x] Tests for all of the above; full suite green
-- [x] Docs: `docs/home-dashboard.md` section, `docs/tire-rotation.md`, deploy script, VERSION 1.0.62, CHANGELOG
-- [x] Deploy `energy_report`, `tire_rotation`, `home_dashboard` to domus; verify the page live
-- [x] Log Irina's rotation (CLI, 33,202.0 mi at the shop, 13:24) and Jim's (dashboard button, 7,320.3 mi)
+- [x] Questions below answered
+- [x] Wall Connector into HA (Jim: DHCP reservation; integration added); confirm its sensors record
+- [x] `cars_dashboard/summary.py` + tests: status card, monthly miles/kWh/cost, charging efficiency
+- [x] Trends + tests: daily kWh, efficiency vs temp, drain, battery health
+- [x] `render.py` / `generate_dashboard.py`; nav entry
+- [x] Trial run on domus in a temp dir against the real recorder
+- [x] Deploy: package, cron, nginx `location /cars/`, `ha-proxy` recreate with the new mount (each with Jim's go-ahead; recreate = brief HA proxy blip)
+- [x] Verify live (phone + iPad sizes); docs
+- [ ] Commit and PR (waiting for Jim)
 
 ## Failure modes and safeguards
 
 | Risk | Safeguard |
 |---|---|
-| Odometer blank after a Fleet reload read as 0 mi | Use the last *numeric* state; gap states never count |
-| Log typo (e.g. 3,316 instead of 33,161) gives "overdue by 29,000" or negative miles | `log_mismatch` when odometer < logged; CLI prints the reading it used and its timestamp |
-| Deploy `rsync --delete` wipes the log | Log lives in `/opt/home-intelligence/data/`, outside every package dir |
-| Corrupt or hand-edited JSON breaks the whole dashboard | Load errors become a visible strip message; the rest of the page renders |
-| Rotation never logged → alert nags forever | That's intended: "not logged" is the prompt to log it, and logging is one command |
+| Fleet blanks every sensor after a reload (Wi-Fi-arrival automation) | read last *numeric* values, as tire_rotation does; freshness shown per car |
+| A car asleep for days looks "stale" | staleness shown as information ("as of 9:40"), not an error: asleep and parked is normal |
+| Charger-power integration over/under-counts | cross-check monthly totals against the Wall Connector's lifetime counter once it's in HA; show both while they overlap |
+| Cost looks precise but isn't the bill | label "estimated, before taxes & fees"; computed as the bill's increase from the EV kWh, not a flat rate |
+| Wall Connector IP changes | DHCP reservation; integration shows unavailable rather than wrong numbers |
+| Per-mile numbers off in week one (tiny denominators) | hide cost/mile and mi/kWh until a car has ≥ 100 mi in the period |
+| ha-proxy recreate drops HA's web UI briefly | done deliberately, copying the current binds from `docker inspect` first |
 
-## Review
+## Answers (Jim, 2026-12-11)
 
-Deployed 2026-12-11 (`energy_report`, `tire_rotation`, `home_dashboard`); all package suites green (tire_rotation 40, home_dashboard 87, energy_report 152).
+1. Both cars charge only from this Wall Connector; the mobile connectors haven't been used (no road trips).
+2. Add the Wall Connector to HA (Claude, via HA's API). Jim set the DHCP reservation for `10.0.128.108`.
+3. Cars joins the kitchen iPad's swipe order.
 
-- Trial-ran the generator and CLI on domus in a temp dir against the real recorder before going live: Irina's lookup used her 11:04 reading; Jim's (no reading yet) was refused rather than logged as 0; a duplicate was refused.
-- Live page at 1024×768 (the kitchen iPad): the first wording ("Log the last tire rotation for Jim's Tesla · Log the last tire rotation for Irina's Tesla") wrapped to two lines. Regrouped so each verb appears once ("Rotate tires: A 120 mi overdue · B in 300 mi"); the worst realistic case now fits one line, with a test guarding the length.
-- `energy_report/generate_report.py` re-synced on deploy: an mtime difference only (content unchanged since v1.0.60); energy report cron still writing normally.
-- Left: log both rotations (Irina's after today's shop visit; Jim's from its first odometer reading when it's home). Strip says "Log tire rotation: Jim's Tesla, Irina's Tesla" until then.
+## Review (2026-12-11)
 
-## Follow-up: buttons instead of text (2026-12-11, Jim's request)
+Built on `feat/cars-page`; deployed to domus 2026-12-11 16:17; not committed yet. 81 new tests; every affected suite passes (energy_report 155, tire_rotation 47, utilities 45, home 87, control_panel 55, cigars 53, site_shared 61).
 
-Jim asked for a button per due car (title = car, sub-line = miles to go/overdue; yellow before due, red after) that records the current mileage when pressed and disappears. Decided with Jim: two taps to log (wall-mounted touch screen); a car with nothing logged counts as overdue (red, "No rotation logged" rather than an invented number).
+Changed from the plan, on evidence:
+- **Charging energy from the batteries' `charge_energy_added` counters, not integrated `charger_power`.** The plan's source invented 14-16 h of 7 kW on Dec 1 and 2 (a car falls asleep after charging before reporting 0 kW; HA holds the value). Ending power at sleep undercut real charges (Fleet marks a car asleep mid-charge sometimes). Counters can't invent energy. Pre-meter wall kWh = battery / 0.90; the first metered session measured 93%. The energy report has the same overcount: backlog item.
+- **Overnight drain in miles of range per parked day, not battery %.** % is a whole number and read 0 almost every night; range is to 0.01 mi. Stretches end at the next *changed* reading (reload restatements skipped).
+- **Wall Connector `total_power` not used**: it adds a spurious third phase (9.3 kW shown vs 7.3 kW real). Energy counters verified against the car.
+- **No session count / charging time**: HA's integration doesn't expose `/api/1/lifetime`'s counters.
+- **Car colors** blue/aqua (validated palette), not the paint: red is the warning color.
 
-- [x] `rotations.py`: `tire_buttons()`, `log_rotation_now()` (server re-checks the car is due), `record_rotation()` shared with the CLI; text alert now only for log problems
-- [x] `control_panel/server.py`: `POST /control/api/tire-rotation/<car>` (404/409/500/503 as JSON)
-- [x] `home_dashboard`: `tire_buttons` in data.json; `renderStrip()` draws buttons with the two-tap confirm and hides a logged car until data.json catches up
-- [x] Tests (tire_rotation 47, control_panel 55, home_dashboard 87; every other suite unchanged and green), docs
-- [x] Deploy (+ `systemctl restart control-panel`), verify on the live page: thermostat route still 200; public POST for an unknown car -> 404 JSON through ha-proxy; Jim's red "No rotation logged" button (odometer 7,320 mi) at 1024×768; first tap arms ("Tap again to log / 7,320 mi") and reverts after 5 s without writing the log
+First real numbers: November 305 kWh, $32.43 (about 10.6 c/kWh, upper tier); December so far 128 kWh, $10.53. Range at 100%: Jim's 323 -> 314 mi, Irina's 299 -> 293 since July. Drain parked: 0.9 and 2.4 mi/day.
+
+Deploy (with Jim's go-ahead): synced energy_report, cars_dashboard, site_shared (checksums match the branch); first run by hand; nginx `location /cars/` (backup `default.conf.bak-20261211-cars`), config tested in a throwaway container, then ha-proxy recreated with its 7 binds + the Cars output (all pages and HA answered 200 after); cron every 5 min (backup `/tmp/crontab.bak-20261211-cars`), first run 16:20 OK; control page shell regenerated for the new nav. Energy report gets the Cars link at its next 2-hourly run. Verified live: phone (375 px, dark, no horizontal overflow, all four charts drawn) and iPad (1024 px, light).
+
+Left: commit and PR. The trial copy `/tmp/hi-cars.qDUE` on domus is harmless and clears on reboot.
