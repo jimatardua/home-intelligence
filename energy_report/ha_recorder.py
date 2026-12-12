@@ -388,6 +388,17 @@ def get_last_known_state(
     return KnownState(state=row[0], at_local=_to_local(row[1]))
 
 
+def has_real_state_at(conn: sqlite3.Connection, entity_id: str, at: datetime) -> bool:
+    """Whether the entity's state as of `at` was a real value, not a gap
+    marker ("unknown", "unavailable", ...) and not missing altogether.
+
+    Tells a reading the integration actually had data for from one it
+    wrote right after a reload, before the device had reported anything.
+    """
+    raw = _state_at_or_before(conn, entity_id, at)
+    return raw is not None and raw.lower() not in _GAP_STATES
+
+
 def get_latest_attributes(conn: sqlite3.Connection, entity_id: str) -> dict:
     """The most recent full attributes dict for any entity, or {}.
 

@@ -28,6 +28,7 @@ from energy_report.ha_recorder import (
     get_latest_state,
     get_numeric_sensor_samples,
     get_weather_temperature_samples,
+    has_real_state_at,
 )
 
 TZ = ZoneInfo("America/Denver")
@@ -686,3 +687,31 @@ def test_last_known_state_none_without_a_real_state(conn):
     assert get_last_known_state(conn, "lock.car") is None
     assert get_last_known_state(conn, "lock.nope") is None
     assert get_last_known_state(conn, "lock.car", _dt(6)) is None
+
+
+# --- has_real_state_at ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("at", "expected"),
+    [
+        (_dt(6), False),  # nothing recorded yet
+        (_dt(7), True),  # "locked" at exactly 07:00
+        (_dt(7, 59), True),
+        (_dt(8), False),  # "unknown" from a reload
+        (_dt(8, 30), False),  # "Unavailable": gap markers are matched case-blind
+        (_dt(9), True),
+    ],
+)
+def test_has_real_state_at(conn, at, expected):
+    _add_entity(conn, 1, "lock.car")
+    _add_state(conn, 1, "locked", _dt(7))
+    _add_state(conn, 1, "unknown", _dt(8))
+    _add_state(conn, 1, "Unavailable", _dt(8, 30))
+    _add_state(conn, 1, "unlocked", _dt(9))
+
+    assert has_real_state_at(conn, "lock.car", at) is expected
+
+
+def test_has_real_state_at_unknown_entity(conn):
+    assert has_real_state_at(conn, "lock.nope", _dt(9)) is False

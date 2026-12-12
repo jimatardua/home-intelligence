@@ -28,6 +28,18 @@ writes rows only on change, and every integration reload writes `unknown` for
 everything. A sleeping car in the carport keeps its last values, which are
 still true.
 
+**The frunk and trunk need one more check.** After a reload, while a car is
+asleep and Fleet has nothing from it yet, the lock, doors and windows go
+`unknown`, but the frunk and trunk covers go `open`: the integration reports
+"not closed" when it has no value. On 2026-12-11 and 12-12 that showed both
+cars' frunk and trunk open several times while they were shut and locked.
+Every such phantom `open` arrives in the same reload burst as the car's lock
+going `unknown` (within a second or two, in no fixed order). So an `open`
+only counts if the lock had a real state as of two seconds after it
+(`fleet.last_real_hatch_state`, `RELOAD_BURST`); otherwise the page falls
+back to the cover's last trusted state. A `closed` always counts. If a cover
+has no trusted state at all, it's listed as not reporting rather than open.
+
 ## The Wall Connector
 
 Gen 3, `10.0.128.108` on `ComancheIOT` (DHCP reservation, set 2026-12-11),
@@ -58,7 +70,8 @@ used in years), so its lifetime counter is all of the cars' home charging:
   (0.90). The first metered session measured 93%.
 
 **Why the batteries' counters and not Fleet's charger power.** Integrating
-`charger_power` (as the energy report does) overcounts badly. A car often
+`charger_power` (as the energy report and home dashboard once did) overcounts
+badly. A car often
 falls asleep minutes after a charge finishes, before it reports 0 kW, and HA
 then holds the charging power until the car next wakes. On 2026-12-01 and
 12-02 that invented 14–16 hours of 7 kW each night, about 240 kWh too much for
@@ -90,6 +103,12 @@ only the charging in hours that end after the first odometer reading.
 **Charging efficiency** (battery ÷ wall) only shows once at least 80% of a car's
 energy that month was metered: before that, the wall side is the 90%
 assumption, so the ratio would only repeat it.
+
+The energy report's EV share of each hour and the home dashboard's
+"A/C + EV usage today" use these same hourly figures, through
+`charging.charging_kwh_by_hour` (per car, plus `unattributed` for metered
+energy no battery claimed; keyed by epoch seconds so the repeated 1 a.m. hour
+when DST ends stays two hours).
 
 ## Gas-car comparison
 

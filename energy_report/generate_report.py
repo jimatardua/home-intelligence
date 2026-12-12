@@ -22,6 +22,8 @@ from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
+from cars_dashboard.charging import charging_kwh_by_hour
+from cars_dashboard.fleet import FLEET_CARS
 from site_shared.favicon import install_favicon_files
 from site_shared.output import atomic_write_text
 from site_shared.values import float_or_none
@@ -47,7 +49,6 @@ from .tariffs import is_on_peak, season_for, tariff_for_date
 import datetime as dt_module
 
 AC_ENTITY = "binary_sensor.family_room_ac_running"
-EV_ENTITIES = {"jim": "sensor.jim_s_tesla_charger_power", "irina": "sensor.irina_s_tesla_charger_power"}
 EV_LABELS = {"jim": "Jim's Tesla", "irina": "Irina's Tesla"}
 # A physical Eve Weather sensor mounted just outside the house (Matter,
 # commissioned via Alexa multi-admin) -- a genuine at-the-house measurement,
@@ -192,17 +193,15 @@ def _build_report_context(archive_dir: Path, db_path: Path) -> ReportContext:
     window_end = readings[-1].start_local + timedelta(hours=1)
 
     ac_intervals = get_binary_sensor_intervals(conn, AC_ENTITY, window_start, window_end)
-    ev_samples = {
-        car: get_numeric_sensor_samples(conn, entity, window_start, window_end)
-        for car, entity in EV_ENTITIES.items()
-    }
+    ev_by_hour = charging_kwh_by_hour(conn, FLEET_CARS, window_start, window_end)
     weather_samples = get_numeric_sensor_samples(conn, WEATHER_ENTITY, window_start, window_end)
     carport_samples = get_gated_temperature_samples(
         conn, CARPORT_SOURCES, CARPORT_ZONE, window_start, window_end
     )
 
     hours = [
-        disaggregate_hour(r.start_local, r.usage_kwh, ac_intervals, ev_samples) for r in readings
+        disaggregate_hour(r.start_local, r.usage_kwh, ac_intervals, ev_by_hour.get(r.start_local.timestamp(), {}))
+        for r in readings
     ]
 
     schedule1_months = compute_schedule1_cost(readings)

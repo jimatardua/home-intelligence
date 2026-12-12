@@ -136,3 +136,17 @@ Bug found on the way: a month's charging cost covers the whole month, but miles 
 - [x] Deploy cars_dashboard, verify live (phone dark, iPad)
 
 Review: 99 Cars tests pass (18 new). Deployed cars_dashboard to domus 2026-12-11; live data has no gas rows yet (12 and 42 mi since Dec 11, under the 100-mi floor), so the table was checked with sample rows injected in the browser at 375 px dark: fits, no overflow. Not committed yet.
+
+## 2026-12-12 — Phantom frunk/trunk "open"; EV overcount (v1.0.66)
+
+- [x] Trace: every false "open" landed in a Tesla Fleet reload burst while the car slept (lock/doors/windows `unknown`, frunk/trunk `open`)
+- [x] `fleet.last_real_hatch_state`: an "open" counts only if the lock had a real state within `RELOAD_BURST` (2 s); `ha_recorder.has_real_state_at`
+- [x] Energy report + home dashboard EV kWh from `cars_dashboard.charging.charging_kwh_by_hour` (meter, else battery counters); dropped `ev_kwh_for_hour`
+- [x] Tests (cars 108, energy 159, home 90, utilities 45); new fleet tests fail on the old code
+- [x] Docs, VERSION 1.0.66, CHANGELOG; backlog item removed
+
+### Review
+- Live before/after on domus: Irina showed frunk+trunk open (07:56 phantom) → both cars "Locked, everything closed".
+- Energy report EV kWh, Dec 1-3: 58.5/110.1/53.9 → 13.6/20.2/14.8; December 270.5 → 102.5 kWh. Aug-Oct also drop 75-120 kWh/month (same overcount). Nov rises 269 → 283 (counter catches charging charger_power missed).
+- Off-peak levers: Jim $9.54 → $8.57/yr, Irina $88.70 → $78.75/yr.
+- Deployed from homer to domus (energy_report, cars_dashboard, home_dashboard), all three pages regenerated. Scratch dir /tmp/hi-evfix.WoNJ left on domus (harmless).

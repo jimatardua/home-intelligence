@@ -3,7 +3,7 @@ Connector's energy between the cars, monthly cost, and the live session."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -15,11 +15,13 @@ from cars_dashboard.charging import (
     WALL_ENERGY,
     WALL_SESSION,
     WALL_STATUS,
+    UNATTRIBUTED,
     CarPeriod,
     CounterStep,
     HourCharge,
     attribute_hours,
     battery_kwh_by_hour,
+    charging_kwh_by_hour,
     counter_steps,
     daily_charging,
     marginal_charging_cost,
@@ -34,7 +36,7 @@ from cars_dashboard.fleet import FLEET_CARS, read_car_status
 from energy_report.ha_recorder import NumericSample
 from utilities_dashboard.summary import ELECTRICITY_STATISTIC
 
-from .conftest import IRINA, JIM, NOW, local, parked_car, write_counter
+from .conftest import IRINA, JIM, NOW, TZ, local, parked_car, write_counter
 
 
 def s(h, m, v):
@@ -195,6 +197,32 @@ def test_read_hourly_charging_prefers_the_meter(recorder):
     assert [h.metered for h in hours] == [True, True]
     assert sum(h.by_car["irina"] for h in hours) == pytest.approx(8.0)
     assert sum(h.battery_by_car["irina"] for h in hours) == pytest.approx(7.0)
+
+
+def test_charging_kwh_by_hour_keys_hours_by_epoch_and_names_unattributed(recorder):
+    write_counter(recorder, IRINA, local(2026, 12, 10, 18, 0), [0.0, 3.5], every_min=60)
+    # 18:00 metered 4.0 (Irina's 3.5 battery kWh claim it all); 19:00
+    # metered 1.0 with no battery gain: unattributed.
+    recorder.hourly(WALL_ENERGY, local(2026, 12, 10, 17), [(0.0, 0.0), (4.0, 4.0), (5.0, 5.0)])
+    by_hour = charging_kwh_by_hour(recorder.conn, FLEET_CARS, local(2026, 12, 10), NOW)
+    assert by_hour == {
+        local(2026, 12, 10, 18).timestamp(): {"jim": 0.0, "irina": pytest.approx(4.0)},
+        local(2026, 12, 10, 19).timestamp(): {"jim": 0.0, "irina": 0.0, UNATTRIBUTED: pytest.approx(1.0)},
+    }
+
+
+def test_charging_kwh_by_hour_keeps_both_hours_when_dst_ends(recorder):
+    # 2026-11-01: 1 a.m. happens twice in Denver. Local datetimes for the
+    # two compare equal, so the keys must be epoch seconds.
+    # Readings every 10 real minutes (aware-datetime arithmetic is wall-clock
+    # time and would skip the repeated hour).
+    first = local(2026, 11, 1, 1, 0)
+    for i in range(13):
+        recorder.state(JIM.entity("sensor", "charge_energy_added"), str(float(i)),
+                       datetime.fromtimestamp(first.timestamp() + 600 * i, TZ))
+    by_hour = charging_kwh_by_hour(recorder.conn, FLEET_CARS, local(2026, 11, 1), local(2026, 11, 1, 6))
+    assert [k - first.timestamp() for k in sorted(by_hour)] == [0.0, 3600.0]
+    assert sum(h["jim"] for h in by_hour.values()) == pytest.approx(12.0 / ASSUMED_CHARGING_EFFICIENCY)
 
 
 def test_summarize_period_prices_the_month_and_splits_cost_by_energy(recorder):

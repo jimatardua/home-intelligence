@@ -13,9 +13,14 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from energy_report.ha_recorder import KnownState, get_last_known_state, get_last_numeric_reading
+from energy_report.ha_recorder import (
+    KnownState,
+    get_last_known_state,
+    get_last_numeric_reading,
+    has_real_state_at,
+)
 from tire_rotation.rotations import CARS, Car, CarRotationStatus
 
 
@@ -66,6 +71,15 @@ CHARGING_NOW = frozenset({"charging", "starting"})
 
 DOORS = ("front_driver_door", "front_passenger_door", "rear_driver_door", "rear_passenger_door")
 
+# Tesla Fleet's frunk and trunk covers report "open" whenever they have no
+# value at all, which is the case right after every integration reload
+# while the car is asleep (seen on domus 2026-12-10..12: every phantom
+# "open" landed in a reload burst in which the lock, doors and windows all
+# went "unknown"). Such an "open" only counts if the car's lock had a real
+# state in the same burst. The burst's rows land within a second or two
+# of each other, in no fixed order, hence the window.
+RELOAD_BURST = timedelta(seconds=2)
+
 
 @dataclass(frozen=True)
 class CarStatus:
@@ -93,32 +107,46 @@ def _number(conn: sqlite3.Connection, entity_id: str, now: datetime) -> float | 
     return get_last_numeric_reading(conn, entity_id, now).value
 
 
+def last_real_hatch_state(conn: sqlite3.Connection, car: FleetCar, name: str) -> str | None:
+    """The frunk's or trunk's (`name`) last real state, skipping any "open"
+    Tesla Fleet wrote while it had no data from the car (see RELOAD_BURST).
+    None when there's no real state at all."""
+    cover = car.entity("cover", name)
+    lock = car.entity("lock", "lock")
+    known = get_last_known_state(conn, cover)
+    while known is not None:
+        if known.state == "closed" or has_real_state_at(conn, lock, known.at_local + RELOAD_BURST):
+            return known.state
+        known = get_last_known_state(conn, cover, known.at_local - timedelta(microseconds=1))
+    return None
+
+
 def closure_checks(conn: sqlite3.Connection, car: FleetCar) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(what's open or unlocked, which checks have no state at all).
 
     Doors are one item ("Door open") however many are open; windows come
-    from the car's own all-windows cover. The charge port door isn't
-    checked: it's open whenever the car is plugged in, which is normal.
+    from the car's own all-windows cover; the frunk and trunk skip Tesla
+    Fleet's phantom "open" (last_real_hatch_state). The charge port door
+    isn't checked: it's open whenever the car is plugged in, which is normal.
     """
     open_items: list[str] = []
     unknown: list[str] = []
 
-    def check(label_open: str, entity_id: str, closed_state: str) -> None:
-        state = _known(conn, entity_id)
+    def check(label_open: str, state: str | None, closed_state: str) -> None:
         if state is None:
             unknown.append(label_open)
         elif state != closed_state:
             open_items.append(label_open)
 
-    check("Unlocked", car.entity("lock", "lock"), "locked")
+    check("Unlocked", _known(conn, car.entity("lock", "lock")), "locked")
     door_states = [_known(conn, car.entity("binary_sensor", d)) for d in DOORS]
     if all(s is None for s in door_states):
         unknown.append("Door open")
     elif any(s == "on" for s in door_states):
         open_items.append("Door open")
-    check("Windows open", car.entity("cover", "windows"), "closed")
-    check("Frunk open", car.entity("cover", "frunk"), "closed")
-    check("Trunk open", car.entity("cover", "trunk"), "closed")
+    check("Windows open", _known(conn, car.entity("cover", "windows")), "closed")
+    check("Frunk open", last_real_hatch_state(conn, car, "frunk"), "closed")
+    check("Trunk open", last_real_hatch_state(conn, car, "trunk"), "closed")
     return tuple(open_items), tuple(unknown)
 
 
