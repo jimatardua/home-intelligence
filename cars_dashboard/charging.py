@@ -253,8 +253,13 @@ class CarPeriod:
     metered_kwh: float  # the part of kwh the Wall Connector measured
     battery_kwh: float  # what the battery gained
     miles: float | None
-    miles_from: date | None  # set when odometer history starts inside the period
+    miles_from: datetime | None  # set when odometer history starts inside the period
     cost: float | None
+    # The charging from miles_from on (the whole period when that's None),
+    # so cost per mile and the gas comparison set miles against the
+    # charging of the same span.
+    driven_kwh: float
+    driven_cost: float | None
 
     @property
     def efficiency(self) -> float | None:
@@ -287,8 +292,8 @@ class PeriodSummary:
 
 def miles_between(
     conn: sqlite3.Connection, car: FleetCar, start: datetime, end: datetime
-) -> tuple[float | None, date | None]:
-    """(miles driven in [start, end), the date odometer history begins if
+) -> tuple[float | None, datetime | None]:
+    """(miles driven in [start, end), when odometer history begins if
     that's inside the window). Odometer recording began 2026-12-11."""
     entity = car.car.odometer_entity
     at_end = get_last_numeric_value_at_or_before(conn, entity, end)
@@ -299,7 +304,7 @@ def miles_between(
         return max(at_end[0] - at_start[0], 0.0), None
     for sample in get_numeric_sensor_samples(conn, entity, start, end):
         if sample.value is not None:
-            return max(at_end[0] - sample.value, 0.0), sample.at_local.date()
+            return max(at_end[0] - sample.value, 0.0), sample.at_local
     return None, None
 
 
@@ -337,17 +342,31 @@ def summarize_period(
         else:
             cost = marginal_charging_cost(house, charging_kwh, start.date())
 
+    def share_of_cost(kwh: float) -> float | None:
+        """A car's part of the month's marginal cost, by its kWh."""
+        if cost is None:
+            return None
+        return 0.0 if charging_kwh <= 0 else cost * kwh / charging_kwh
+
     periods: dict[str, CarPeriod] = {}
     for car in cars:
         kwh = sum(h.by_car.get(car.key, 0.0) for h in hours)
         miles, miles_from = miles_between(conn, car, start, end)
+        if miles_from is None:
+            driven_kwh = kwh
+        else:
+            # Hours that end after the first odometer reading.
+            driven_kwh = sum(h.by_car.get(car.key, 0.0) for h in hours
+                             if h.hour_ts + HOUR > miles_from.timestamp())
         periods[car.key] = CarPeriod(
             kwh=kwh,
             metered_kwh=sum(h.by_car.get(car.key, 0.0) for h in hours if h.metered),
             battery_kwh=sum(h.battery_by_car.get(car.key, 0.0) for h in hours),
             miles=miles,
             miles_from=miles_from,
-            cost=None if cost is None else (0.0 if charging_kwh <= 0 else cost * kwh / charging_kwh),
+            cost=share_of_cost(kwh),
+            driven_kwh=driven_kwh,
+            driven_cost=share_of_cost(driven_kwh),
         )
     return PeriodSummary(
         label=label,

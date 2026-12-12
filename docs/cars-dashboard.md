@@ -83,9 +83,44 @@ backlog item for the Utilities page too). Each car's share is proportional to
 its kWh.
 
 **Cost per mile** is hidden until a car has driven 100+ miles in the month.
-**Efficiency** (battery ÷ wall) only shows once at least 80% of a car's
+It divides the charging cost *of the span the miles cover* by those miles:
+in a month where odometer history starts partway through (December 2026),
+the Cost column is still the whole month's charging, but cost per mile uses
+only the charging in hours that end after the first odometer reading.
+**Charging efficiency** (battery ÷ wall) only shows once at least 80% of a car's
 energy that month was metered: before that, the wall side is the 90%
 assumption, so the ratio would only repeat it.
+
+## Gas-car comparison
+
+Under each month, once a car has driven 100+ miles: what the same miles
+would have cost in a gas car, the charging for the same span (as for cost
+per mile), and the difference. `cars_dashboard/gas.py` holds the inputs.
+
+Each Tesla is set against a current equivalent of the gas car it replaced
+(Jim, 2026-12-11: like-for-like rather than the old cars themselves):
+
+| Tesla | Replaced | Compared with | EPA combined | Fuel |
+|---|---|---|---|---|
+| Jim's | 2013 BMW 528i | 2025 BMW 530i xDrive | 30 mpg (27 city / 35 hwy) | premium |
+| Irina's | 2018 RAV4 AWD (gas) | 2023 Toyota RAV4 AWD | 29 mpg (27 / 33, XLE AWD) | regular |
+
+- The 530i's drivetrain is assumed (RWD is 31 mpg). 2023 RAV4 AWD trims
+  run 28–30 combined; 29 is EPA's 55/45 harmonic weighting of the XLE AWD's
+  city and highway ratings.
+- fueleconomy.gov refused connections from homer, so the ratings come from
+  listings that quote EPA (Kelley Blue Book, CarMax, CarGurus, California's
+  DriveClean). Worth a spot-check there.
+- Pump prices are AAA's Salt Lake City metro average, hand-maintained in
+  `GAS_PRICES` with an as-of date, like the utility tariffs (backlog item to
+  refresh). A month uses the newest price on or before its last day, so a
+  finished month keeps the price that applied then; a month older than the
+  first price uses the first one.
+- Electric is home charging only. Charging away from home would make it
+  look cheaper than it was; there has been none since the page started.
+- Charging in a month isn't exactly the energy for that month's miles (a
+  car can charge on the 31st for driving on the 1st). Over a month the
+  mismatch is small; it's why the comparison waits for 100 miles.
 
 ## Trends
 

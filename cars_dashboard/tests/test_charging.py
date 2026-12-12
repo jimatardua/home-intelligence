@@ -223,6 +223,31 @@ def test_unposted_charging_is_added_to_the_house_usage(recorder):
     assert p.cost == pytest.approx(marginal_charging_cost(house, p.total_kwh, date(2026, 12, 1)))
 
 
+@pytest.mark.parametrize("odometer_from, jim_driven_share", [
+    ((2026, 12, 1, 0, 30), 1.0),  # before Jim's Dec 1 charge: all of it counts
+    ((2026, 12, 1, 1, 30), 1.0),  # inside the charge's hour: that hour counts
+    ((2026, 12, 1, 12, 0), 0.0),  # after it: none of it set against his miles
+])
+def test_cost_against_miles_covers_only_the_span_with_miles(recorder, odometer_from, jim_driven_share):
+    """A month's cost covers the whole month, but miles only start when the
+    odometer did; cost per mile and the gas comparison must use the
+    charging of the same span."""
+    _december(recorder)
+    recorder.state(JIM.car.odometer_entity, "7300.0", local(*odometer_from))
+    recorder.state(JIM.car.odometer_entity, "7420.0", local(2026, 12, 10))
+    start = local(2026, 12, 1)
+    hours = read_hourly_charging(recorder.conn, FLEET_CARS, start, NOW)
+    p = summarize_period(recorder.conn, FLEET_CARS, "December so far", start, NOW, hours)
+
+    jim = p.cars["jim"]
+    assert jim.miles == pytest.approx(120.0)
+    assert jim.miles_from == local(*odometer_from)
+    assert jim.driven_kwh == pytest.approx(jim.kwh * jim_driven_share)
+    assert jim.driven_cost == pytest.approx(jim.cost * jim_driven_share)
+    irina = p.cars["irina"]  # no odometer at all: the whole month
+    assert irina.miles is None and irina.driven_kwh == irina.kwh and irina.driven_cost == irina.cost
+
+
 def test_no_posted_usage_leaves_cost_unknown_with_a_note(recorder):
     _december(recorder, posted_days=())
     start = local(2026, 12, 1)
@@ -231,6 +256,7 @@ def test_no_posted_usage_leaves_cost_unknown_with_a_note(recorder):
     assert p.cost is None
     assert p.cost_note == "no house usage posted yet"
     assert p.cars["jim"].cost is None
+    assert p.cars["jim"].driven_cost is None
 
 
 def test_a_month_without_charging_costs_nothing(recorder):
@@ -242,9 +268,12 @@ def test_a_month_without_charging_costs_nothing(recorder):
 
 
 def test_efficiency_needs_a_mostly_metered_month():
-    assert CarPeriod(10.0, 9.0, 9.3, None, None, None).efficiency == pytest.approx(0.93)
-    assert CarPeriod(10.0, 7.0, 9.3, None, None, None).efficiency is None
-    assert CarPeriod(0.0, 0.0, 0.0, None, None, None).efficiency is None
+    def period(kwh, metered, battery):
+        return CarPeriod(kwh, metered, battery, None, None, None, driven_kwh=kwh, driven_cost=None)
+
+    assert period(10.0, 9.0, 9.3).efficiency == pytest.approx(0.93)
+    assert period(10.0, 7.0, 9.3).efficiency is None
+    assert period(0.0, 0.0, 0.0).efficiency is None
 
 
 def test_miles_between_and_where_odometer_history_starts(recorder):
@@ -255,7 +284,7 @@ def test_miles_between_and_where_odometer_history_starts(recorder):
 
     miles, since = miles_between(recorder.conn, JIM, local(2026, 12, 1), NOW)
     assert miles == pytest.approx(11.5)
-    assert since == date(2026, 12, 11)
+    assert since == local(2026, 12, 11, 9)
 
     miles, since = miles_between(recorder.conn, JIM, local(2026, 12, 11, 12), NOW)
     assert miles == pytest.approx(11.5)

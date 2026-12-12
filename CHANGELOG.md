@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.64] - 2026-12-11
+- Cars page: compare each month's charging with what the same miles would have cost in a gas car (a 2025 BMW 530i xDrive on premium for Jim's Tesla, a 2023 RAV4 AWD on regular for Irina's; Salt Lake City pump prices, hand-maintained in `cars_dashboard/gas.py`). Cost per mile now uses only the charging in the span the miles cover, so a month where odometer history starts partway through no longer sets a whole month's cost against part of a month's miles. The monthly table's Efficiency column is renamed Charging efficiency.
+
 ## [1.0.63] - 2026-12-11
 - Add the Cars page (`/cars/`, `cars_dashboard/`, also in the kiosk's swipe order): both Teslas' battery, charging, location, locks and tire rotation; home charging per car per month with its cost on RMP's standard plan (what the charging added to the bill) and cost per mile; the Wall Connector's live session and lifetime energy (newly added to HA); and trends for estimated range at 100%, drain while parked, and efficiency vs. outside temperature. Charging energy comes from each car's battery counter and the Wall Connector meter, not Fleet's charger power, which overcounts after a car sleeps (backlog item for the energy report). See `docs/cars-dashboard.md`.
 
