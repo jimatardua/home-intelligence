@@ -254,3 +254,39 @@ def test_render_report_links_the_shared_favicon():
 
     assert 'rel="icon"' in html
     assert favicon.render_favicon_links() in html
+
+
+def _plan_month(month, days, ev_on=0.0, standard=100.0, tou=95.0, shifted=90.0):
+    from energy_report.plan_comparison import PlanMonth
+
+    return PlanMonth(2026, month, days, 900.0, ev_on, standard, tou, shifted)
+
+
+def test_render_report_plan_months_table_with_total_and_partial_month():
+    html = render_report(_minimal_ctx(plan_months=[_plan_month(11, 30, ev_on=5.2), _plan_month(12, 10, standard=40.0, tou=42.0, shifted=41.0)]))
+    assert "Month by month: standard vs. TOU" in html
+    assert "<th>TOU, charging off-peak</th>" in html
+    assert 'Dec 2026 <span class="muted">(10 of 31 days)</span>' in html
+    assert "<td>Nov 2026</td>" in html  # a full month carries no day count
+    assert '<tr class="total"><td>Total</td><td class="opt">1,800</td><td class="opt">5</td><td>$140.00</td><td class="opt">$137.00</td><td>$131.00</td>' in html
+    assert '<span class="impact-neg">-$1.00</span>' in html  # December: TOU costs more
+    assert '<span class="impact-pos">$10.00</span>' in html
+    assert "5 kWh of car charging fell in TOU's on-peak window" in html
+    assert "cost $6.00 more than it would have off-peak" in html
+    # On a phone the two kWh columns drop out so the dollar columns fit.
+    assert '<th class="opt">kWh</th><th class="opt">Charging on-peak (kWh)</th>' in html
+    assert "table.plans .opt{display:none}" in html
+
+
+def test_render_report_plan_months_single_month_has_no_total_and_says_no_onpeak_charging():
+    html = render_report(_minimal_ctx(plan_months=[_plan_month(8, 31)]))
+    assert 'class="total"' not in html
+    assert "No car charging fell in TOU's on-peak window" in html
+
+
+def test_render_report_plan_months_empty():
+    assert "No months of data yet." in render_report(_minimal_ctx())
+
+
+def test_render_report_sensitivity_note_says_levers_are_within_tou():
+    assert "not against the standard plan" in render_report(_minimal_ctx())

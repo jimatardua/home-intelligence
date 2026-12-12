@@ -25,6 +25,7 @@ from site_shared import favicon, nav, theme
 
 from .archive_loader import LOCAL_TZ
 from .disaggregation import AC_ESTIMATED_KW
+from .plan_comparison import PlanMonth
 
 # Pinned exactly to match the reference bandwidth dashboards -- same CDN
 # versions and SRI hashes, copied verbatim so a browser that already
@@ -123,6 +124,10 @@ class ReportContext:
     current_month_label: str = "No data yet"
     current_month_days_observed: int = 0
     current_month_days_in_calendar_month: int = 0
+
+    # Month by month: standard vs. TOU as used vs. TOU with charging moved
+    # off-peak (plan_comparison.py). Empty until there's data.
+    plan_months: list[PlanMonth] = field(default_factory=list)
 
 
 def _fmt_money(v: float) -> str:
@@ -230,6 +235,65 @@ def _sensitivity_table_html(rows: list[LeverRow]) -> str:
     )
 
 
+def _saved_html(standard: float, other: float) -> str:
+    """What `other` saves against `standard`, green; a loss red with a minus."""
+    saved = standard - other
+    cls = "impact-pos" if saved >= 0 else "impact-neg"
+    return f'<span class="{cls}">{_fmt_money(saved)}</span>'
+
+
+def _plan_months_html(months: list[PlanMonth]) -> str:
+    """The month-by-month table, a total row when there's more than one
+    month, and a note naming the charging that landed on-peak. Columns
+    marked "opt" drop out on a phone (kWh, on-peak kWh, TOU as used: the
+    note and the KPI cards above carry those), so the standard plan, TOU
+    with charging off-peak and the saving fit at 375 px."""
+    if not months:
+        return '<p class="muted">No months of data yet.</p>'
+
+    def row(label: str, kwh: float, ev_on: float, std: float, tou: float, shifted: float, cls: str = "") -> str:
+        return (
+            f'<tr{cls}><td>{label}</td><td class="opt">{kwh:,.0f}</td><td class="opt">{ev_on:,.0f}</td>'
+            f'<td>{_fmt_money(std)}</td><td class="opt">{_fmt_money(tou)}</td><td>{_fmt_money(shifted)}</td>'
+            f"<td>{_saved_html(std, shifted)}</td></tr>"
+        )
+
+    body = []
+    for m in months:
+        label = m.label + (f' <span class="muted">({m.days_observed} of {m.days_in_month} days)</span>' if m.partial else "")
+        body.append(row(label, m.total_kwh, m.ev_onpeak_kwh, m.standard, m.tou, m.tou_ev_offpeak))
+    if len(months) > 1:
+        body.append(
+            row(
+                "Total",
+                sum(m.total_kwh for m in months),
+                sum(m.ev_onpeak_kwh for m in months),
+                sum(m.standard for m in months),
+                sum(m.tou for m in months),
+                sum(m.tou_ev_offpeak for m in months),
+                ' class="total"',
+            )
+        )
+
+    ev_on = sum(m.ev_onpeak_kwh for m in months)
+    on_peak_cost = sum(m.tou - m.tou_ev_offpeak for m in months)
+    note = (
+        f"{ev_on:,.0f} kWh of car charging fell in TOU's on-peak window (weekdays 6-10 pm) even though "
+        f"both cars are scheduled to charge off-peak; on TOU that charging cost {_fmt_money(on_peak_cost)} "
+        "more than it would have off-peak. The last two columns assume every charge waits for off-peak."
+        if ev_on >= 0.5
+        else "No car charging fell in TOU's on-peak window (weekdays 6-10 pm)."
+    )
+    return (
+        '<div class="table-scroll"><table class="sensitivity plans"><thead><tr>'
+        '<th>Month</th><th class="opt">kWh</th><th class="opt">Charging on-peak (kWh)</th><th>Standard</th>'
+        '<th class="opt">TOU as used</th><th>TOU, charging off-peak</th><th>Saved vs. standard</th>'
+        f"</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
+        f'<p class="muted" style="margin-top:10px;font-size:12px">{note} Customer charge included, taxes and '
+        "fees not; partial months are as observed, not scaled.</p>"
+    )
+
+
 def _chart_series(daily: list[DailyBreakdown]) -> dict:
     labels = [d.d.isoformat() for d in daily]
     return {
@@ -305,6 +369,7 @@ def render_report(ctx: ReportContext) -> str:
 
     series = _chart_series(ctx.daily_breakdown)
     sensitivity_html = _sensitivity_table_html(ctx.sensitivity_rows)
+    plan_months_html = _plan_months_html(ctx.plan_months)
 
     health_banner_display = "flex" if ctx.rmp_sync_health.is_problem else "none"
     health_banner_message = _rmp_health_message(ctx.rmp_sync_health)
@@ -355,11 +420,16 @@ table.sensitivity th{{text-align:left;color:var(--muted);font-weight:600;font-si
 table.sensitivity td{{padding:9px 0;border-bottom:1px solid #f0f2f5}}
 table.sensitivity th:last-child,table.sensitivity td:last-child{{text-align:right}}
 table.sensitivity td:last-child{{font-weight:700}}
+table.plans th,table.plans td{{text-align:right;padding-left:12px;white-space:nowrap}}
+table.plans th:first-child,table.plans td:first-child{{text-align:left;padding-left:0}}
+table.plans td{{font-weight:400}}
+table.plans tr.total td{{font-weight:700;border-top:1px solid #e2e6ea}}
+.table-scroll{{overflow-x:auto}}
 .impact-pos{{color:#16794f}}
 .impact-neg{{color:#c0392b}}
 .muted{{color:var(--muted);font-weight:400 !important}}
 footer{{text-align:center;font-size:11px;color:var(--muted);padding:10px 0}}
-@media(max-width:500px){{.kpi-row{{grid-template-columns:1fr}}}}
+@media(max-width:500px){{.kpi-row{{grid-template-columns:1fr}}table.plans{{font-size:12px}}table.plans .opt{{display:none}}table.plans th{{white-space:normal}}table.plans th,table.plans td{{padding-left:8px}}table.plans td .muted{{display:block}}}}
 </style>
 </head>
 <body>
@@ -413,9 +483,14 @@ footer{{text-align:center;font-size:11px;color:var(--muted);padding:10px 0}}
 </div>
 
 <div class="card">
+  <h3>Month by month: standard vs. TOU</h3>
+  {plan_months_html}
+</div>
+
+<div class="card">
   <h3>Sensitivity: what would each change be worth?</h3>
   {sensitivity_html}
-  <p class="muted" style="margin-top:10px;font-size:12px">Each row is independent -- computed holding everything else at its actually-observed value, not additive. Best-case/upper-bound estimates, not promises.</p>
+  <p class="muted" style="margin-top:10px;font-size:12px">Each row is independent -- computed holding everything else at its actually-observed value, not additive. Each is a saving within TOU (TOU as used vs. TOU with the change), not against the standard plan: see the month-by-month table for that. Best-case/upper-bound estimates, not promises.</p>
 </div>
 
 <div class="card">

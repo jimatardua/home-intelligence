@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.67] - 2026-12-12
+- Energy report: a month-by-month table comparing the standard plan, TOU as used, and TOU with all car charging moved off-peak, with the on-peak charging in its own column and a note on what it cost; the sensitivity note now says its levers are savings within TOU, not against the standard plan.
+
 ## [1.0.66] - 2026-12-12
 - Cars page: stop showing the frunk and trunk open after a Tesla Fleet reload while a car sleeps (the integration reports "open" when it has no value); an "open" now counts only if the car's lock had a real state in the same reload burst.
 - Energy report and home dashboard: EV kWh now come from the Cars page's hourly charging (Wall Connector meter, else each car's charge_energy_added counter) instead of integrating Fleet's charger_power, which held a car's charging power while it slept and overcounted (~240 kWh for Irina, Dec 1-3).

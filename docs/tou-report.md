@@ -99,6 +99,28 @@ independently interpretable rather than additive:
   planned Emporia Vue whole-home monitor (`roadmap.md` Phase 3); adding a
   real lever later is one new function plus one registry entry.
 
+Each lever is a saving *within* TOU (TOU as used vs. TOU with the change),
+not a saving against the standard plan. The report says so under the table.
+
+**Month by month: standard vs. TOU** (`plan_comparison.py`, added in
+v1.0.67) answers the switching question directly. For each calendar month
+of data it shows the kWh, the car charging that fell in TOU's on-peak window,
+and three totals (customer charge included, no taxes or fees): the standard
+plan, TOU as the house actually used it, and TOU with every bit of charging
+moved off-peak (`shift_ev_to_offpeak` over every EV key, both cars and
+unattributed metered charging). A last column shows what that saves against
+the standard plan, red with a minus when TOU costs more. Partial months are
+labelled with their day count and priced as observed, never scaled. On a
+phone (under 500 px) the kWh, on-peak kWh and "TOU as used" columns drop out
+(the note and the KPI cards carry them) so the rest fits at 375 px.
+
+Both cars are scheduled to charge off-peak (Jim, 2026-12-12), but charging
+still lands on-peak: Irina's car charged from plug-in at 4:36 pm to 6:56 pm
+on 2026-12-10, and about 150 kWh fell on-peak from July to early December.
+The schedule's settings aren't in HA (Tesla Fleet doesn't record them), so
+the note under the table states the on-peak kWh and what it would cost on
+TOU, and the off-peak column is what the schedule would have to catch.
+
 **Load disaggregation is a residual, not three independently-measured
 numbers**: `other/baseline = total - A/C - EV`. Neither A/C nor EV charging
 is separately metered, so "other" absorbing any data-gap mis-attribution is
@@ -241,7 +263,9 @@ energy_report/
   disaggregation.py      # A/C kWh (on-time x 5.8kW), EV kWh (passed in,
                        # from cars_dashboard.charging), other = residual
   sensitivity.py          # the lever framework + two implemented levers +
-                       # two pending levers
+                       # two pending levers; shift_ev_to_offpeak
+  plan_comparison.py      # month-by-month standard vs. TOU vs. TOU with
+                       # charging moved off-peak
   render.py                # HTML/Chart.js template, mirrors
                        # generate_local_bw_dashboard.py's conventions
   generate_report.py        # CLI entry point, ties it together, atomic write
