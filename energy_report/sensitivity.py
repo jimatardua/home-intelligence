@@ -85,17 +85,23 @@ def tou_energy_cost_from_billable(hours: list[BillableHour]) -> float:
     return total
 
 
-def _shift_ev_to_offpeak(
-    hours: list[HourDisaggregation], car_key: str
+def shift_ev_to_offpeak(
+    hours: list[HourDisaggregation], car_keys: tuple[str, ...] | None = None
 ) -> list[BillableHour] | None:
-    """Reclassify this car's on-peak charging kWh as off-peak, same total kWh.
+    """Reclassify on-peak charging kWh as off-peak, same total kWh: the
+    charging of `car_keys`, or of every EV key the hours carry (both cars
+    and any unattributed metered charging) when None.
 
-    Returns None if no on-peak charging was ever observed for this car --
+    Returns None if no on-peak charging was ever observed for them --
     the caller must render "no on-peak charging observed yet," not a
     misleading "$0 impact" that looks like timing is already optimal.
     """
     baseline = billable_hours_from_disaggregation(hours)
-    ev_by_hour = {h.hour_start: h.ev_kwh.get(car_key, 0.0) for h in hours if h.total_kwh is not None}
+    ev_by_hour = {
+        h.hour_start: sum(kwh for key, kwh in h.ev_kwh.items() if car_keys is None or key in car_keys)
+        for h in hours
+        if h.total_kwh is not None
+    }
 
     any_shifted = False
     shifted: list[BillableHour] = []
@@ -162,7 +168,7 @@ def build_sensitivity_table(
     results: list[LeverResult] = []
 
     for car_key, label in car_labels.items():
-        shifted = _shift_ev_to_offpeak(hours, car_key)
+        shifted = shift_ev_to_offpeak(hours, (car_key,))
         if shifted is None:
             results.append(
                 LeverResult(

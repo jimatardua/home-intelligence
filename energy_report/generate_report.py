@@ -31,6 +31,7 @@ from site_shared.values import float_or_none
 from .archive_loader import coverage_by_date, load_archive
 from .billing import MonthlyCost, compute_schedule1_cost, compute_tou_cost, total_cost
 from .disaggregation import disaggregate_hour
+from .plan_comparison import compare_plans_by_month
 from .ha_recorder import (
     get_binary_sensor_intervals,
     get_gated_temperature_samples,
@@ -261,6 +262,8 @@ def _build_report_context(archive_dir: Path, db_path: Path) -> ReportContext:
         for r in build_sensitivity_table(hours, day_count, EV_LABELS)
     ]
 
+    plan_months = compare_plans_by_month(hours, schedule1_months, tou_months, set(coverage))
+
     daily_temps = _daily_avg_temps(weather_samples)
     carport_daily_temps = _daily_avg_temps(carport_samples)
     daily_breakdown = _daily_breakdown(hours, coverage, daily_temps, carport_daily_temps)
@@ -281,6 +284,7 @@ def _build_report_context(archive_dir: Path, db_path: Path) -> ReportContext:
         winter_available="winter" in seasons_observed,
         sensitivity_rows=sensitivity_rows,
         daily_breakdown=daily_breakdown,
+        plan_months=plan_months,
         tariff_effective_date=tariff_for_date(date_range_end).effective_start,
         rmp_sync_health=rmp_sync_health,
         current_month_schedule1_cost=current_month_schedule1_cost,

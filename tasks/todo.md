@@ -150,3 +150,15 @@ Review: 99 Cars tests pass (18 new). Deployed cars_dashboard to domus 2026-12-11
 - Energy report EV kWh, Dec 1-3: 58.5/110.1/53.9 → 13.6/20.2/14.8; December 270.5 → 102.5 kWh. Aug-Oct also drop 75-120 kWh/month (same overcount). Nov rises 269 → 283 (counter catches charging charger_power missed).
 - Off-peak levers: Jim $9.54 → $8.57/yr, Irina $88.70 → $78.75/yr.
 - Deployed from homer to domus (energy_report, cars_dashboard, home_dashboard), all three pages regenerated. Scratch dir /tmp/hi-evfix.WoNJ left on domus (harmless).
+
+## 2026-12-12 — Month-by-month plan comparison on the energy report (v1.0.67)
+
+- [x] Check on-peak charging: real (Irina, Dec 10: plugged in ~4 pm, charged 4:36-6:56 pm); Fleet doesn't record the schedule settings
+- [x] `sensitivity.shift_ev_to_offpeak(hours, car_keys=None)` shared by the per-car levers and the new table
+- [x] `plan_comparison.py`: standard / TOU as used / TOU with charging off-peak per month, on-peak charging kWh
+- [x] Render card + note; sensitivity note says levers are within TOU; phone layout hides three columns
+- [x] Tests (energy 172, cars 108, home 90); docs, VERSION 1.0.67, CHANGELOG
+- [x] Deployed to domus, report regenerated, checked at desktop and 375 px
+
+### Review
+- Live totals, Jul 11-Dec 11: standard $603.40, TOU as used $593.28, TOU with charging off-peak $556.66 (saves $46.74); 150 kWh of charging fell on-peak, $36.62 of TOU cost.
