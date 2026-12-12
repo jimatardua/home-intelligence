@@ -20,6 +20,8 @@ from cars_dashboard.render import (
     closed_line,
     data_dict,
     fmt_when,
+    gas_note,
+    gas_rows,
     location_text,
     period_dict,
     render_data_json,
@@ -85,6 +87,10 @@ def test_build_page_end_to_end(recorder, tire_log):
     assert "<title>Cars</title>" in html
     assert 'href="/cars/"' in html
     assert "--car-irina:#00b894" in html
+    assert "<th>Charging efficiency</th>" in html
+    assert "<th>Efficiency</th>" not in html
+    assert "function gasTable" in html
+    assert "Salt Lake City's average pump price" in render_data_json(page)
 
 
 def test_build_page_with_a_damaged_tire_log(recorder, tmp_path):
@@ -194,20 +200,82 @@ def test_wall_dict_states():
     assert wall_dict(_wall(status="error"), NOW)["level"] == "warn"
 
 
-def test_period_dict_hides_cost_per_mile_under_100_miles(recorder, tire_log):
-    page = build_page(recorder.conn, NOW, tire_log)
-    period = PeriodSummary(
+def _november(jim_miles=450.0, irina_miles=42.0, irina_from=None, irina_driven=(180.0, 19.16)):
+    return PeriodSummary(
         label="November", start=local(2026, 11, 1), end=local(2026, 12, 1),
         cars={
-            "jim": CarPeriod(kwh=125.0, metered_kwh=0.0, battery_kwh=112.5, miles=450.0, miles_from=None, cost=13.27),
-            "irina": CarPeriod(kwh=180.0, metered_kwh=180.0, battery_kwh=167.4, miles=42.0,
-                               miles_from=date(2026, 11, 11), cost=19.16),
+            "jim": CarPeriod(kwh=125.0, metered_kwh=0.0, battery_kwh=112.5, miles=jim_miles, miles_from=None,
+                             cost=13.27, driven_kwh=125.0, driven_cost=13.27),
+            "irina": CarPeriod(kwh=180.0, metered_kwh=180.0, battery_kwh=167.4, miles=irina_miles,
+                               miles_from=irina_from, cost=19.16,
+                               driven_kwh=irina_driven[0], driven_cost=irina_driven[1]),
         },
         unattributed_kwh=0.0, cost=32.43,
     )
-    rows = period_dict(period, page)["rows"]
+
+
+def test_period_dict_hides_cost_per_mile_under_100_miles(recorder, tire_log):
+    page = build_page(recorder.conn, NOW, tire_log)
+    period = _november(irina_from=local(2026, 11, 11, 9, 30))
+    d = period_dict(period, page)
+    rows = d["rows"]
     assert rows[0]["per_mile"] == "2.9¢/mi" and rows[0]["efficiency"] == "--"
     assert rows[1]["per_mile"] == "--" and rows[1]["efficiency"] == "93%"
     assert rows[1]["miles_note"] == "since Nov 11"
     assert rows[2] == {"key": None, "label": "Both cars", "miles": "492 mi", "miles_note": None,
                        "kwh": "305 kWh", "cost": "$32.43", "per_mile": "", "efficiency": ""}
+    assert [g["key"] for g in d["gas"]] == ["jim"]  # Irina's 42 miles are too few
+
+
+def test_cost_per_mile_uses_the_charging_since_the_odometer_started(recorder, tire_log):
+    """Irina's odometer started mid-month: her $19.16 is the whole month,
+    but only $6.00 of charging falls in the span her 150 miles cover."""
+    page = build_page(recorder.conn, NOW, tire_log)
+    period = _november(irina_miles=150.0, irina_from=local(2026, 11, 20), irina_driven=(60.0, 6.00))
+    rows = period_dict(period, page)["rows"]
+    assert rows[1]["cost"] == "$19.16"
+    assert rows[1]["per_mile"] == "4.0¢/mi"
+
+
+def test_gas_rows_compare_the_same_miles(recorder, tire_log):
+    page = build_page(recorder.conn, NOW, tire_log)
+    period = _november(jim_miles=600.0, irina_miles=290.0)
+    jim, irina, both = gas_rows(period, page)
+    # Nov 30 is before the first price (Dec 11), so the oldest price is used.
+    # Jim: 600 mi / 30 mpg = 20 gal premium at $3.7529; Irina: 10 gal regular at $3.1939.
+    assert jim == {"key": "jim", "label": "Jim's Tesla", "twin": "2025 BMW 530i xDrive · 30 mpg",
+                   "gas": "$75.06", "electric": "$13.27", "saved": "$61.79"}
+    assert irina["twin"] == "2023 Toyota RAV4 AWD · 29 mpg"
+    assert (irina["gas"], irina["electric"], irina["saved"]) == ("$31.94", "$19.16", "$12.78")
+    assert both == {"key": None, "label": "Both cars", "twin": "", "gas": "$107.00",
+                    "electric": "$32.43", "saved": "$74.57"}
+
+
+def test_gas_rows_show_a_loss_with_a_minus_and_skip_unknown_cost(recorder, tire_log):
+    page = build_page(recorder.conn, NOW, tire_log)
+    pricey = _november(jim_miles=120.0, irina_miles=290.0, irina_driven=(180.0, None))
+    pricey.cars["jim"] = CarPeriod(kwh=400.0, metered_kwh=0.0, battery_kwh=360.0, miles=120.0, miles_from=None,
+                                   cost=50.0, driven_kwh=400.0, driven_cost=50.0)
+    rows = gas_rows(pricey, page)
+    assert len(rows) == 1  # Irina's cost is unknown; one car means no total row
+    assert rows[0]["gas"] == "$15.01" and rows[0]["saved"] == "\u2212$34.99"
+
+
+def test_gas_price_follows_the_month(recorder, tire_log, monkeypatch):
+    from cars_dashboard import gas, render
+    prices = (gas.GasPrice(date(2026, 12, 11), 3.00, 4.00), gas.GasPrice(date(2027, 1, 15), 5.00, 6.00))
+    monkeypatch.setattr(render, "gas_price_for", lambda day: gas.gas_price_for(day, prices))
+    page = build_page(recorder.conn, NOW, tire_log)
+    dec = replace(_november(jim_miles=300.0, irina_miles=0.0), start=local(2026, 12, 1), end=local(2027, 1, 1))
+    assert gas_rows(dec, page)[0]["gas"] == "$40.00"  # 10 gal at Dec's $4.00
+    later = replace(page, generated_at=local(2027, 2, 3))
+    assert gas_rows(dec, later)[0]["gas"] == "$40.00"  # a finished month keeps its own price
+    jan = replace(dec, start=local(2027, 1, 1), end=local(2027, 2, 1))
+    assert gas_rows(jan, later)[0]["gas"] == "$60.00"
+
+
+def test_gas_note_names_the_twins_and_the_price(recorder, tire_log):
+    note = gas_note(build_page(recorder.conn, NOW, tire_log))
+    assert "2025 BMW 530i xDrive, 30 mpg on premium" in note
+    assert "2023 Toyota RAV4 AWD, 29 mpg on regular" in note
+    assert "Dec 11 (regular $3.19, premium $3.75, AAA)" in note

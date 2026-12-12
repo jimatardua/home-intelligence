@@ -17,3 +17,4 @@
 - [2026-12-11] Add RMP taxes to the Utilities page's electricity cost from a real RMP bill (status: open)
 - [2026-12-11] The energy report's (and home dashboard's) EV kWh integrate Fleet charger_power, which HA holds at charging power while a car sleeps after a charge (~240 kWh phantom for Irina, Dec 1-3); switch to the charge_energy_added counter (cars_dashboard/charging.py) or the Wall Connector meter, then re-check the TOU sensitivity numbers (docs/tou-report.md) (status: open)
 - [2026-12-11] Re-derive gas_tariff.py and slc_tariff.py from each new Enbridge/SLC bill (Enbridge gas cost is quarterly; SLC sewer units reset each July from Dec-Feb use) (status: open)
+- [2026-12-11] Refresh the Cars page's gas prices (cars_dashboard/gas.py GAS_PRICES, AAA Salt Lake City average) monthly or so, and spot-check the twins' EPA mpg on fueleconomy.gov (blocked from homer when added) (status: open)

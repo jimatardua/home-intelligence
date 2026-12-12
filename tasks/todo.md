@@ -116,3 +116,23 @@ First real numbers: November 305 kWh, $32.43 (about 10.6 c/kWh, upper tier); Dec
 Deploy (with Jim's go-ahead): synced energy_report, cars_dashboard, site_shared (checksums match the branch); first run by hand; nginx `location /cars/` (backup `default.conf.bak-20261211-cars`), config tested in a throwaway container, then ha-proxy recreated with its 7 binds + the Cars output (all pages and HA answered 200 after); cron every 5 min (backup `/tmp/crontab.bak-20261211-cars`), first run 16:20 OK; control page shell regenerated for the new nav. Energy report gets the Cars link at its next 2-hourly run. Verified live: phone (375 px, dark, no horizontal overflow, all four charts drawn) and iPad (1024 px, light).
 
 Left: commit and PR. The trial copy `/tmp/hi-cars.qDUE` on domus is harmless and clears on reboot.
+
+# Gas-car comparison on the Cars page (2026-12-11)
+
+Jim asked for the gas comparison that was proposed with metric #2 ("optionally next to a gas-car equivalent") and then left out of the written plan.
+
+Decisions (Jim): compare like-for-like with current equivalents of the cars they replaced, not the old cars themselves.
+- Irina's Tesla vs a 2023 Toyota RAV4 AWD (gas): EPA 27 city / 33 hwy (XLE AWD; AWD trims range 28-30 combined) -> 29 mpg combined (EPA's 55/45 harmonic weighting), regular.
+- Jim's Tesla vs a 2025 BMW 530i xDrive (successor of his 2013 528i): EPA 27/35/30, premium. xDrive assumed; RWD is 31.
+- fueleconomy.gov refuses connections from here; figures are from third-party listings of the EPA ratings (KBB, CarMax, CarGurus, DriveClean). Jim to spot-check.
+- Pump price: AAA Salt Lake City metro average, hand-maintained with an as-of date like the utility tariffs (Dec 11 2026: regular $3.1939, premium $3.7529).
+
+Bug found on the way: a month's charging cost covers the whole month, but miles only start when odometer recording began (Dec 11), so December's cost per mile would have mixed 31 days of cost with 20 days of miles. Fix: miles_between returns the first odometer reading's time; each car's period also carries the kWh and cost of the charging since then, and cost per mile and the gas comparison use those.
+
+- [x] `cars_dashboard/gas.py`: GasCar, dated pump prices, price lookup, gas cost; tests
+- [x] FleetCar gets its gas twin; CarPeriod gets driven_kwh / driven_cost; miles_from becomes a datetime; tests
+- [x] render: per-month "same miles in a gas car" table (only when a car has 100+ mi), notes; tests
+- [x] Docs (cars-dashboard.md), backlog item to refresh pump prices, VERSION/CHANGELOG
+- [x] Deploy cars_dashboard, verify live (phone dark, iPad)
+
+Review: 99 Cars tests pass (18 new). Deployed cars_dashboard to domus 2026-12-11; live data has no gas rows yet (12 and 42 mi since Dec 11, under the 100-mi floor), so the table was checked with sample rows injected in the browser at 375 px dark: fits, no overflow. Not committed yet.

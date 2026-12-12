@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import statistics
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from energy_report.archive_loader import LOCAL_TZ
 from site_shared import favicon, nav, theme
@@ -25,6 +25,7 @@ from tire_rotation.rotations import (
 )
 
 from cars_dashboard.charging import ASSUMED_CHARGING_EFFICIENCY, PeriodSummary, WallConnectorNow
+from cars_dashboard.gas import GAS_TWINS, GasPrice, gas_cost, gas_price_for
 from cars_dashboard.fleet import CHARGING_NOW, CHARGING_WORDS, HOME_ZONE, CarStatus
 from cars_dashboard.summary import DRAIN_NIGHTS, CarsPage
 from cars_dashboard.trends import EFFICIENCY_MIN_MILES
@@ -207,10 +208,10 @@ def period_dict(p: PeriodSummary, page: CarsPage) -> dict:
     rows = []
     for car in page.cars:
         c = p.cars[car.key]
-        miles_note = f"since {fmt_day(c.miles_from)}" if c.miles_from else None
+        miles_note = f"since {fmt_day(c.miles_from.date())}" if c.miles_from else None
         per_mile = None
-        if c.cost is not None and c.miles is not None and c.miles >= COST_PER_MILE_MIN_MILES:
-            per_mile = f"{c.cost * 100 / c.miles:.1f}¢/mi"
+        if c.driven_cost is not None and c.miles is not None and c.miles >= COST_PER_MILE_MIN_MILES:
+            per_mile = f"{c.driven_cost * 100 / c.miles:.1f}¢/mi"
         efficiency = c.efficiency
         rows.append({
             "key": car.key,
@@ -233,7 +234,61 @@ def period_dict(p: PeriodSummary, page: CarsPage) -> dict:
         "per_mile": "",
         "efficiency": "",
     })
-    return {"label": p.label, "rows": rows, "cost_note": p.cost_note, "estimated": p.estimated}
+    return {"label": p.label, "rows": rows, "cost_note": p.cost_note, "estimated": p.estimated,
+            "gas": gas_rows(p, page)}
+
+
+def gas_price_for_period(p: PeriodSummary, page: CarsPage) -> GasPrice:
+    """The pump price for a month: as of its last day, or today if it isn't over."""
+    last_day = (p.end - timedelta(seconds=1)).date()
+    return gas_price_for(min(last_day, page.generated_at.date()))
+
+
+def fmt_saved(v: float) -> str:
+    return fmt_dollars(v) if v >= 0 else MINUS + fmt_dollars(-v)
+
+
+def gas_rows(p: PeriodSummary, page: CarsPage) -> list[dict]:
+    """What each car's miles would have cost in its gas twin, against what
+    charging for the same span cost. Only cars with enough miles to mean
+    something; a total row when more than one."""
+    price = gas_price_for_period(p, page)
+    rows: list[dict] = []
+    gas_total = electric_total = 0.0
+    for car in page.cars:
+        c = p.cars[car.key]
+        twin = GAS_TWINS.get(car.key)
+        if twin is None or c.miles is None or c.miles < COST_PER_MILE_MIN_MILES or c.driven_cost is None:
+            continue
+        gas = gas_cost(c.miles, twin, price)
+        gas_total += gas
+        electric_total += c.driven_cost
+        rows.append({
+            "key": car.key,
+            "label": car.label,
+            "twin": f"{twin.label} · {twin.mpg:.0f} mpg",
+            "gas": fmt_dollars(gas),
+            "electric": fmt_dollars(c.driven_cost),
+            "saved": fmt_saved(gas - c.driven_cost),
+        })
+    if len(rows) > 1:
+        rows.append({"key": None, "label": "Both cars", "twin": "", "gas": fmt_dollars(gas_total),
+                     "electric": fmt_dollars(electric_total), "saved": fmt_saved(gas_total - electric_total)})
+    return rows
+
+
+def gas_note(page: CarsPage) -> str:
+    price = gas_price_for(page.generated_at.date())
+    twins = "; ".join(
+        f"{car.label}: {GAS_TWINS[car.key].label}, {GAS_TWINS[car.key].mpg:.0f} mpg on {GAS_TWINS[car.key].grade}"
+        for car in page.cars if car.key in GAS_TWINS
+    )
+    return (
+        f"Gas car: the same miles in a gas equivalent ({twins}; EPA combined) at Salt Lake City's average "
+        f"pump price on {fmt_day(price.as_of)} (regular ${price.regular:.2f}, premium ${price.premium:.2f}, AAA). "
+        f"Shows once a car has driven {COST_PER_MILE_MIN_MILES:.0f}+ miles in the month. Electric is the "
+        "charging over the same span; it leaves out what was charged away from home (none so far)."
+    )
 
 
 def month_notes(page: CarsPage) -> list[str]:
@@ -247,13 +302,13 @@ def month_notes(page: CarsPage) -> list[str]:
         notes.append(
             f"Charging is measured by the Wall Connector from {fmt_day(page.first_metered.date())}; "
             f"before that it's each car's own battery counter, assuming {ASSUMED_CHARGING_EFFICIENCY:.0%} "
-            "charging efficiency. Efficiency (battery ÷ wall) shows once a month is mostly measured."
+            "charging efficiency. Charging efficiency (battery ÷ wall) shows once a month is mostly measured."
         )
     else:
         notes.append(
             "Charging is estimated from each car's own battery counter, assuming "
             f"{ASSUMED_CHARGING_EFFICIENCY:.0%} charging efficiency, until the Wall Connector's first "
-            "hour is recorded. Efficiency (battery ÷ wall) shows once a month is mostly measured."
+            "hour is recorded. Charging efficiency (battery ÷ wall) shows once a month is mostly measured."
         )
     return notes
 
@@ -347,6 +402,7 @@ def data_dict(page: CarsPage) -> dict:
         "wall": wall_dict(page.wall, now),
         "months": [period_dict(page.this_month, page), period_dict(page.last_month, page)],
         "month_notes": month_notes(page),
+        "gas_note": gas_note(page),
         "daily": daily_dict(page),
         "health": health_dict(page),
         "drain": drain_dict(page),
@@ -403,6 +459,7 @@ th:first-child,td:first-child{text-align:left}
 td{padding:6px;text-align:right;border-top:1px solid var(--bg);font-variant-numeric:tabular-nums}
 td .note{display:block;font-weight:400}
 tr.total td{font-weight:800}
+table.gas{margin-top:8px}
 .month-label{font-size:13px;font-weight:700;margin-top:6px}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
 .legend span{display:flex;align-items:center;gap:6px}
@@ -460,8 +517,19 @@ function wallCard(w) {
   </div>`;
 }
 
+function gasTable(rows, series) {
+  if (!rows.length) return '';
+  const head = '<tr><th>Same miles in a gas car</th><th>Gas</th><th>Electric</th><th>Saved</th></tr>';
+  const body = rows.map(r => {
+    const s = series.find(x => x.key === r.key);
+    const name = (s ? swatch(s.var) + ' ' : '') + esc(r.label) + (r.twin ? `<span class="note">${esc(r.twin)}</span>` : '');
+    return `<tr class="${r.key ? '' : 'total'}"><td>${name}</td><td>${esc(r.gas)}</td><td>${esc(r.electric)}</td><td>${esc(r.saved)}</td></tr>`;
+  }).join('');
+  return `<table class="gas">${head}${body}</table>`;
+}
+
 function monthsCard(months, notes, series) {
-  const head = '<tr><th></th><th>Miles</th><th>Charged</th><th>Cost</th><th>Per mile</th><th>Efficiency</th></tr>';
+  const head = '<tr><th></th><th>Miles</th><th>Charged</th><th>Cost</th><th>Per mile</th><th>Charging efficiency</th></tr>';
   const body = months.map(m => {
     const rows = m.rows.map(r => {
       const s = series.find(x => x.key === r.key);
@@ -470,7 +538,7 @@ function monthsCard(months, notes, series) {
       return `<tr class="${r.key ? '' : 'total'}"><td>${name}</td><td>${miles}</td><td>${esc(r.kwh)}</td><td>${esc(r.cost)}</td><td>${esc(r.per_mile)}</td><td>${esc(r.efficiency)}</td></tr>`;
     }).join('');
     const sub = [m.estimated ? 'partly estimated' : null, m.cost_note].filter(Boolean).join(' \\u00b7 ');
-    return `<div class="month-label">${esc(m.label)}${sub ? ` <span class="note">${esc(sub)}</span>` : ''}</div><table>${head}${rows}</table>`;
+    return `<div class="month-label">${esc(m.label)}${sub ? ` <span class="note">${esc(sub)}</span>` : ''}</div><table>${head}${rows}</table>${gasTable(m.gas || [], series)}`;
   }).join('');
   return `<div class="card"><h2>Home charging</h2>${body}<div class="note">${notes.map(esc).join('<br>')}</div></div>`;
 }
@@ -588,7 +656,7 @@ function applyData(d) {
   document.getElementById('generated-at').textContent =
     'Updated ' + new Date(d.generated_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   document.getElementById('cars').innerHTML = d.cars.map(c => carCard(c, d.series)).join('');
-  document.getElementById('charging').innerHTML = wallCard(d.wall) + monthsCard(d.months, d.month_notes, d.series);
+  document.getElementById('charging').innerHTML = wallCard(d.wall) + monthsCard(d.months, d.month_notes.concat([d.gas_note]), d.series);
   document.getElementById('trends').innerHTML = trendsHtml(d);
 
   const bySeries = list => list.map(h => ({...h, var: d.series.find(s => s.key === h.key).var}));
