@@ -7,9 +7,11 @@ Infrastructure
 - ~~Install Ubuntu LTS VM~~ — deployed as HA Supervised bare metal on a
   Raspberry Pi 4 (domus) running Debian 12 instead; see hardware.md
 - Install Home Assistant — done, onboarding complete
-- Configure backups — done: daily encrypted backups to nas44t
-  (`/volume1/Backup/homeassistant`) via Supervisor's native NFS mount,
-  retaining 7, plus a local copy on domus
+- Configure backups — done: daily encrypted backups on domus
+  (`/var/lib/homeassistant/backup`, retaining 7), copied off-box nightly by
+  lenny's rsnapshot (04:01, as `popcorn`). The NFS mount to nas44t that
+  this line used to describe no longer exists (`ha mounts info`, checked
+  2026-12-11); see docs/ha-core-upgrade-plan.md
 - ~~Configure HTTPS~~ — deferred by design. HA stays HTTP on the internal
   LAN; if this is ever exposed externally, TLS terminates at the sideshowbob
   nginx reverse proxy, not on HA itself. If/when that proxy is added,
@@ -265,4 +267,6 @@ Not scheduled; picked up when convenient.
 - **Upgrade HA core before taking tuya-local updates.** tuya-local is pinned
   to its 2026.8.0 release; later releases need HA 2026.11+, and domus runs
   2026.7.2. See hardware.md's caveats on updating this unsupported
-  Debian 12 Supervised install.
+  Debian 12 Supervised install. The step-by-step plan (target 2026.12.2,
+  alexa_media first, then core, then tuya-local) is in
+  docs/ha-core-upgrade-plan.md, awaiting a go-ahead.

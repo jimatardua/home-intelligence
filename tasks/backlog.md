@@ -9,7 +9,7 @@
 - [2026-12-03] Move the last two Tuya devices (front-door camera reboot plug, back-patio light switch) from Comanche to ComancheIOT: reset, re-pair in Smart Life, reserve IPs, add via tuya-local, record in hardware.md (roadmap.md:223) (status: open)
 - [2026-12-03] Optional: block the rear spotlights' internet access on the GFiber router to protect local control (roadmap.md:244) (status: open)
 - [2026-12-03] Optional: route Alexa through HA instead of brand skills; check alexa_smart_home_bridge/ coverage first (roadmap.md:247) (status: open)
-- [2026-12-03] Upgrade HA core on domus from 2026.7.2 to 2026.11+ before taking tuya-local updates past 2026.8.0 (roadmap.md:250; hardware.md:177) (status: open)
+- [2026-12-03] Upgrade HA core on domus from 2026.7.2 to 2026.11+ before taking tuya-local updates past 2026.8.0 (roadmap.md:267; hardware.md:196; plan in docs/ha-core-upgrade-plan.md) (status: next, awaiting Jim's go-ahead; target 2026.12.2, alexa_media 5.24.1 must go first)
 - [2026-12-10] Merge gas_collector's and govee_collector's duplicated MQTT setup and watchdog health logic into one shared module, after gas_collector has run live for a while (gas_collector/health.py docstring) (status: open)
 - [2026-12-11] Set up HA's Energy Dashboard (never configured on domus) with sensor.gas_meter_total as the gas source, at about $1.04/CCF (utilities_dashboard/gas_tariff.py; docs/gas-meter.md) (status: open)
 - [2026-12-11] RMP leaves 1-6 hours unreported on most days (133 of 152 archived days, gaps in the raw archive too); find out whether RMP backfills them later and, if so, re-import (docs/utilities-dashboard.md) (status: open)
