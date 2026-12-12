@@ -1,21 +1,26 @@
 """Tests for usage_today.py -- live "since midnight" A/C + EV estimate.
 
-Builds the same minimal in-memory recorder schema energy_report's own
-ha_recorder tests use, since get_binary_sensor_intervals()/
-get_numeric_sensor_samples() (reused here directly) only ever touch
-states_meta/states, never state_attributes.
+Uses the Utilities page's minimal recorder schema (states and statistics):
+EV energy comes from cars_dashboard.charging, which reads the cars'
+charge_energy_added counters and the Wall Connector's hourly statistics.
 """
 
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from cars_dashboard.charging import ASSUMED_CHARGING_EFFICIENCY, WALL_ENERGY
 from energy_report.disaggregation import AC_ESTIMATED_KW
-from home_dashboard.usage_today import AC_ENTITY, EV_ENTITIES, get_usage_today
+from home_dashboard.usage_today import AC_ENTITY, get_usage_today
+from utilities_dashboard.tests.conftest import FakeRecorder, create_schema
+
+JIM_COUNTER = "sensor.jim_s_tesla_charge_energy_added"
+IRINA_COUNTER = "sensor.irina_s_tesla_charge_energy_added"
+JIM_POWER = "sensor.jim_s_tesla_charger_power"
 
 TZ = ZoneInfo("America/Denver")
 
@@ -27,10 +32,7 @@ def _dt(h, m=0) -> datetime:
 @pytest.fixture
 def conn():
     connection = sqlite3.connect(":memory:")
-    connection.execute("CREATE TABLE states_meta (metadata_id INTEGER PRIMARY KEY, entity_id TEXT)")
-    connection.execute(
-        "CREATE TABLE states (metadata_id INTEGER, state TEXT, last_updated_ts REAL, attributes_id INTEGER)"
-    )
+    create_schema(connection)
     yield connection
     connection.close()
 
@@ -50,7 +52,7 @@ def test_no_data_returns_zero_not_a_crash(conn):
     conn.commit()
     usage = get_usage_today(conn, _dt(14, 30))
     assert usage.ac_kwh == 0.0
-    assert usage.ev_kwh == 0.0
+    assert usage.ev_kwh == 0.0 and isinstance(usage.ev_kwh, float)
     assert usage.as_of == _dt(14, 30)
 
 
@@ -76,27 +78,53 @@ def test_ac_ongoing_partial_current_hour_clips_to_now(conn):
     assert usage.ac_kwh == pytest.approx(0.5 * AC_ESTIMATED_KW)
 
 
-def test_ev_charging_since_midnight(conn):
-    _add_entity(conn, 2, EV_ENTITIES["jim"])
-    _add_state(conn, 2, "7.0", _dt(9, 0))
-    _add_state(conn, 2, "0.0", _dt(11, 0))
-    conn.commit()
+def _counter(rec: FakeRecorder, entity: str, start: datetime, values: list[float]) -> None:
+    """charge_energy_added readings every 10 minutes, as Fleet polls a charging car."""
+    for i, v in enumerate(values):
+        rec.state(entity, str(v), start + timedelta(minutes=10 * i))
 
+
+def test_ev_charging_since_midnight_from_the_counter(conn):
+    rec = FakeRecorder(conn)
+    _counter(rec, JIM_COUNTER, _dt(9, 0), [0.0, 1.0, 2.0, 3.0])
     usage = get_usage_today(conn, _dt(14, 0))
-    assert usage.ev_kwh == pytest.approx(7.0 * 2)  # 7kW held for 2 hours
+    # No Wall Connector reading: battery gain over the assumed efficiency.
+    assert usage.ev_kwh == pytest.approx(round(3.0 / ASSUMED_CHARGING_EFFICIENCY, 2))
+
+
+def test_ev_charging_prefers_the_wall_connector_meter(conn):
+    rec = FakeRecorder(conn)
+    _counter(rec, JIM_COUNTER, _dt(9, 0), [0.0, 1.0, 2.0, 3.0])
+    rec.hourly(WALL_ENERGY, _dt(8), [(100.0, 100.0), (103.4, 103.4)])
+    usage = get_usage_today(conn, _dt(14, 0))
+    assert usage.ev_kwh == pytest.approx(3.4)
+
+
+def test_ev_ignores_charger_power_held_while_the_car_sleeps(conn):
+    # The bug this replaced: Fleet stops reporting when a car falls asleep
+    # after a charge, HA holds the last charger_power, and integrating it
+    # invented ~7 kW all day. The counter didn't move, so nothing charged.
+    rec = FakeRecorder(conn)
+    rec.state(JIM_POWER, "7.0", _dt(1, 0))
+    rec.state(JIM_COUNTER, "12.5", _dt(1, 0))
+    usage = get_usage_today(conn, _dt(14, 0))
+    assert usage.ev_kwh == 0.0 and isinstance(usage.ev_kwh, float)
+
+
+def test_ev_charging_before_midnight_does_not_count(conn):
+    rec = FakeRecorder(conn)
+    _counter(rec, JIM_COUNTER, _dt(0, 0) - timedelta(minutes=30), [0.0, 1.0, 2.0, 3.0, 4.0])
+    usage = get_usage_today(conn, _dt(14, 0))
+    # Only the 00:00-00:10 reading's kWh is today's.
+    assert usage.ev_kwh == pytest.approx(round(1.0 / ASSUMED_CHARGING_EFFICIENCY, 2))
 
 
 def test_both_cars_summed(conn):
-    _add_entity(conn, 2, EV_ENTITIES["jim"])
-    _add_entity(conn, 3, EV_ENTITIES["irina"])
-    _add_state(conn, 2, "7.0", _dt(9, 0))
-    _add_state(conn, 2, "0.0", _dt(10, 0))
-    _add_state(conn, 3, "3.0", _dt(9, 0))
-    _add_state(conn, 3, "0.0", _dt(10, 0))
-    conn.commit()
-
+    rec = FakeRecorder(conn)
+    _counter(rec, JIM_COUNTER, _dt(9, 0), [0.0, 1.0, 2.0])
+    _counter(rec, IRINA_COUNTER, _dt(9, 0), [0.0, 0.5, 1.0])
     usage = get_usage_today(conn, _dt(14, 0))
-    assert usage.ev_kwh == pytest.approx(7.0 + 3.0)
+    assert usage.ev_kwh == pytest.approx(round(3.0 / ASSUMED_CHARGING_EFFICIENCY, 2))
 
 
 def test_gap_state_does_not_crash_and_contributes_nothing(conn):

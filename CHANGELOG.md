@@ -6,6 +6,10 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.66] - 2026-12-12
+- Cars page: stop showing the frunk and trunk open after a Tesla Fleet reload while a car sleeps (the integration reports "open" when it has no value); an "open" now counts only if the car's lock had a real state in the same reload burst.
+- Energy report and home dashboard: EV kWh now come from the Cars page's hourly charging (Wall Connector meter, else each car's charge_energy_added counter) instead of integrating Fleet's charger_power, which held a car's charging power while it slept and overcounted (~240 kWh for Irina, Dec 1-3).
+
 ## [1.0.65] - 2026-12-11
 - Add `docs/ha-core-upgrade-plan.md`: a read-only survey of domus (versions, integrations, custom components, backups), the release notes for 2026.8 through 2026.12 checked against them, and a staged upgrade plan to core 2026.12.2 with a check list and rollback steps. Nothing on domus was changed. Corrects the roadmap's backup note: there is no NFS mount, and the off-box copy comes from lenny's rsnapshot.
 

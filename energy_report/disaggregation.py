@@ -1,8 +1,10 @@
 """Splits each hour's whole-house usage into A/C, EV charging, and "other."
 
-Neither A/C nor EV charging is separately metered -- both are estimated from
-indirect signals (on/off timing for A/C, instantaneous charger power for
-EVs) and subtracted from the real whole-house RMP reading. "Other/baseline"
+A/C isn't separately metered: it's estimated from on/off timing at nameplate
+power. EV charging comes in already computed per hour (callers use
+cars_dashboard.charging.charging_kwh_by_hour: the Wall Connector's meter
+where it has the hour, else the cars' charge_energy_added counters). Both
+are subtracted from the real whole-house RMP reading. "Other/baseline"
 is deliberately a residual, not a separately-measured category: whenever
 A/C or EV data has a gap (sensor unknown/unavailable), that stretch's
 energy falls into "other" by default rather than being guessed at. This is
@@ -16,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .ha_recorder import NumericSample, OnOffInterval
+from .ha_recorder import OnOffInterval
 
 # Lennox XC14-060 nameplate: compressor RLA 26.4A + fan FLA 1.8A = 28.2A at
 # 230V x ~0.9 assumed power factor. Nameplate-derived, not measured -- see
@@ -55,46 +57,15 @@ def ac_kwh_for_hour(
     return on_hours * ac_kw
 
 
-def _global_step_segments(
-    samples: list[NumericSample],
-) -> list[tuple[datetime, datetime, float | None]]:
-    """Step-held (zero-order-hold) segments spanning the *entire* sample list.
-
-    A sample's value is assumed to hold from its own timestamp until the
-    next sample -- built once across all samples (not per-hour), so a
-    value that started well before an hour of interest correctly carries
-    into it; only clipped to a specific hour later, at integration time.
-
-    Before the very first sample and after the very last, there is simply
-    no segment at all -- that time is unknown, not guessed at. A sample
-    whose own value is None (the state itself was unknown/unavailable)
-    produces a None segment, which contributes nothing when integrated.
-    This is a deliberate conservative simplification (real power can also
-    change *between* samples, e.g. mid-charge current ramping; this tool
-    doesn't attempt linear interpolation given how sparse real samples are).
-    """
-    return [(s.at_local, nxt.at_local, s.value) for s, nxt in zip(samples, samples[1:])]
-
-
-def ev_kwh_for_hour(samples: list[NumericSample], hour_start: datetime) -> float:
-    """EV charger energy for [hour_start, hour_start+1h) from power samples."""
-    hour_end = hour_start + timedelta(hours=1)
-    total = 0.0
-    for seg_start, seg_end, kw in _global_step_segments(samples):
-        if kw is None:
-            continue
-        total += kw * _overlap_hours(seg_start, seg_end, hour_start, hour_end)
-    return total
-
-
 def disaggregate_hour(
     hour_start: datetime,
     total_kwh: float | None,
     ac_intervals: list[OnOffInterval],
-    ev_samples_by_car: dict[str, list[NumericSample]],
+    ev_kwh: dict[str, float],
 ) -> HourDisaggregation:
+    """`ev_kwh`: the hour's charging per car key (empty if none)."""
     ac_kwh = ac_kwh_for_hour(ac_intervals, hour_start)
-    ev_kwh = {car: ev_kwh_for_hour(samples, hour_start) for car, samples in ev_samples_by_car.items()}
+    ev_kwh = dict(ev_kwh)
 
     if total_kwh is None:
         return HourDisaggregation(

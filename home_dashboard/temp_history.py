@@ -23,9 +23,8 @@ OUTDOOR_TEMP_HISTORY_HOURS = 24
 # energy_report/generate_report.py's CARPORT_ZONE/CARPORT_SOURCES for the
 # full rationale (north sensor runs warm from patio radiant heat; carport
 # reading only exists while a Tesla is actually parked there). Duplicated
-# here rather than shared into a new module, matching the existing
-# precedent of EV_ENTITIES being independently duplicated between
-# generate_report.py and this package.
+# here rather than shared into a new module. (EV energy, once duplicated
+# the same way, now comes from cars_dashboard.charging for both pages.)
 CARPORT_ZONE = "carport"
 CARPORT_SOURCES = {
     "jim": ("sensor.jim_s_tesla_outside_temperature", "device_tracker.jim_s_tesla_location"),

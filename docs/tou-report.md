@@ -238,8 +238,8 @@ energy_report/
   ha_recorder.py         # read-only sqlite3 access: states/states_meta join,
                        # UTC epoch -> America/Denver, binary_sensor on/off
                        # intervals, numeric sensor samples
-  disaggregation.py      # A/C kWh (on-time x 5.8kW), EV kWh (step-held
-                       # integration of charger power samples), other = residual
+  disaggregation.py      # A/C kWh (on-time x 5.8kW), EV kWh (passed in,
+                       # from cars_dashboard.charging), other = residual
   sensitivity.py          # the lever framework + two implemented levers +
                        # two pending levers
   render.py                # HTML/Chart.js template, mirrors
@@ -299,13 +299,14 @@ stdlib-only in production; pytest is a dev-only dependency in a scoped
 
 - **A/C and EV charging are estimated, not separately metered.** A/C uses a
   nameplate-derived constant draw, not measured power -- real compressor
-  draw varies with outdoor temperature and duty cycle. EV charging is
-  zero-order-hold integration of sparse instantaneous power samples, not a
-  continuous reading. **It overcounts when a car falls asleep right after
-  charging**: HA holds the last charging power until the car wakes (14-16
-  phantom hours at 7 kW on 2026-12-01 and 12-02). The Cars page uses each
-  car's `charge_energy_added` counter instead; see `docs/cars-dashboard.md`
-  and the backlog.
+  draw varies with outdoor temperature and duty cycle. EV charging comes
+  from the Cars page's hourly figures (`cars_dashboard.charging`): the
+  Wall Connector's meter from 2026-12-11, each car's `charge_energy_added`
+  counter ÷ 0.90 before that. Until v1.0.66 it integrated Fleet's
+  `charger_power`, which overcounted whenever a car fell asleep right after
+  charging (HA held the last charging power until the car woke: 14-16
+  phantom hours at 7 kW on 2026-12-01 and 12-02). See
+  `docs/cars-dashboard.md`.
 - **EV charger sensors are mostly `unknown`/`unavailable` today**, with only
   occasional real readings -- the report explicitly shows "no on-peak
   charging observed yet" rather than a misleading `$0` savings for a lever

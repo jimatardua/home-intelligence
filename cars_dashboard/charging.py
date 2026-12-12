@@ -223,6 +223,31 @@ def read_hourly_charging(
     return attribute_hours(battery, wall, start.timestamp(), end.timestamp())
 
 
+# Key, in charging_kwh_by_hour(), for metered energy no battery claimed.
+UNATTRIBUTED = "unattributed"
+
+
+def charging_kwh_by_hour(
+    conn: sqlite3.Connection, cars: tuple[FleetCar, ...], start: datetime, end: datetime
+) -> dict[float, dict[str, float]]:
+    """Each charging hour in [start, end) -> wall kWh per car key, plus
+    UNATTRIBUTED when the meter saw energy no battery claimed. Keyed by
+    the hour's start in epoch seconds (not a local datetime: the two
+    1 a.m. hours of the night DST ends compare equal as local times);
+    hours with no charging are absent.
+
+    The one source of EV energy for the energy report and the home
+    dashboard, so every page counts the cars the same way as this one.
+    """
+    result: dict[float, dict[str, float]] = {}
+    for hour in read_hourly_charging(conn, cars, start, end):
+        by_car = dict(hour.by_car)
+        if hour.unattributed > 0:
+            by_car[UNATTRIBUTED] = hour.unattributed
+        result[hour.hour_ts] = by_car
+    return result
+
+
 # --- cost ------------------------------------------------------------------------
 
 def _energy_charge(kwh: float, month_first: date) -> float:

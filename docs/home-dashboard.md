@@ -93,12 +93,14 @@ RMP's actual meter reading to know.
 - `icons.py` + `icons/*.svg` -- the vendored icon set itself (Meteocons,
   flat style, MIT licensed -- see "Icon source" below)
 - `sun_times.py` -- independent sunrise/sunset via `astral` 1.x
-- `usage_today.py` -- "since local midnight" A/C+EV estimate, reusing
-  `energy_report.ha_recorder`'s `get_binary_sensor_intervals()`/
-  `get_numeric_sensor_samples()` and `energy_report.disaggregation`'s
-  `ac_kwh_for_hour()`/`ev_kwh_for_hour()`/`AC_ESTIMATED_KW` directly --
-  same math as the TOU report's own disaggregation, just queried live
-  against "now" instead of the RMP archive's lagging dates
+- `usage_today.py` -- "since local midnight" A/C+EV estimate: A/C from
+  `energy_report.ha_recorder`'s `get_binary_sensor_intervals()` and
+  `energy_report.disaggregation`'s `ac_kwh_for_hour()`/`AC_ESTIMATED_KW`;
+  EV from `cars_dashboard.charging.charging_kwh_by_hour()` (Wall Connector
+  meter, else the cars' battery counters) -- the same figures as the TOU
+  report and the Cars page, just queried live against "now" instead of the
+  RMP archive's lagging dates. (Until v1.0.66 EV integrated Fleet's
+  `charger_power`, which overcounted while a car slept after a charge.)
 - `temp_history.py` -- last-24h outdoor temperature readings for the
   sparkline, reusing `get_numeric_sensor_samples()` directly (same reader,
   different time window than the current-value read); also
