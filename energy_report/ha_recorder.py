@@ -354,6 +354,40 @@ def get_last_numeric_value_at_or_before(
     return None
 
 
+@dataclass(frozen=True)
+class KnownState:
+    """An entity's last real (non-gap) state and when it was recorded."""
+
+    state: str
+    at_local: datetime
+
+
+def get_last_known_state(
+    conn: sqlite3.Connection, entity_id: str, at: datetime | None = None
+) -> KnownState | None:
+    """The last state that wasn't a gap marker, at or before `at` (default:
+    the latest), and when it was recorded.
+
+    get_latest_state() answers None while an entity is "unknown", which
+    Tesla Fleet entities are after every integration reload; for a parked,
+    sleeping car the last real state is still the true one. None when the
+    entity has never recorded a real state.
+    """
+    metadata_id = _metadata_id(conn, entity_id)
+    if metadata_id is None:
+        return None
+    placeholders = ",".join("?" for _ in _GAP_STATES)
+    bound = float("inf") if at is None else at.timestamp()
+    row = conn.execute(
+        f"SELECT state, last_updated_ts FROM states WHERE metadata_id = ? AND last_updated_ts <= ? "
+        f"AND lower(state) NOT IN ({placeholders}) ORDER BY last_updated_ts DESC LIMIT 1",
+        (metadata_id, bound, *sorted(_GAP_STATES)),
+    ).fetchone()
+    if row is None:
+        return None
+    return KnownState(state=row[0], at_local=_to_local(row[1]))
+
+
 def get_latest_attributes(conn: sqlite3.Connection, entity_id: str) -> dict:
     """The most recent full attributes dict for any entity, or {}.
 

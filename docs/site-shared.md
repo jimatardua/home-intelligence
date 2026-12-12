@@ -121,8 +121,9 @@ named (`disaggChart`/`peakChart`/`tempChart`, previously anonymous) so
 ### Navigation
 
 `nav.render_nav_html(active_page)` renders links for every page in
-`PAGES` (current page highlighted) -- 5 as of `utilities_dashboard`'s
-addition (`docs/utilities-dashboard.md`, between Energy and Control), 4
+`PAGES` (current page highlighted) -- 6 as of `cars_dashboard`'s addition
+(`docs/cars-dashboard.md`, between Utilities and Control), 5 after
+`utilities_dashboard`'s (`docs/utilities-dashboard.md`), 4
 after `control_panel`'s (`docs/control-panel.md`), originally 3. No manual light/dark/auto
 control exists anywhere -- see
 "Theming," below -- so every page uses the shared component's default
@@ -201,7 +202,7 @@ suites (`rel="manifest"` / `rel="apple-touch-icon"` absent).
 
 ### Favicon
 
-All five pages (`/dashboard/`, `/cigars/`, `/energy-report/`, `/utilities/`, `/control/`)
+All six pages (`/dashboard/`, `/cigars/`, `/energy-report/`, `/utilities/`, `/cars/`, `/control/`)
 share one tab icon, so they're recognizable in a tab bar but not
 distinguishable from each other. `favicon.render_favicon_links()` emits
 three `rel="icon"` tags (ico, svg, 32 px png) with **relative** hrefs, and

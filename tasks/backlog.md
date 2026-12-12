@@ -15,4 +15,5 @@
 - [2026-12-11] RMP leaves 1-6 hours unreported on most days (133 of 152 archived days, gaps in the raw archive too); find out whether RMP backfills them later and, if so, re-import (docs/utilities-dashboard.md) (status: open)
 - [2026-12-11] The Sensus `meter_odometer` sensor is labelled CCF but reads ft³ (bill: 78 CCF on 12/8; sensor 7,986.77); fix the unit in the integration (docs/utilities-dashboard.md) (status: open)
 - [2026-12-11] Add RMP taxes to the Utilities page's electricity cost from a real RMP bill (status: open)
+- [2026-12-11] The energy report's (and home dashboard's) EV kWh integrate Fleet charger_power, which HA holds at charging power while a car sleeps after a charge (~240 kWh phantom for Irina, Dec 1-3); switch to the charge_energy_added counter (cars_dashboard/charging.py) or the Wall Connector meter, then re-check the TOU sensitivity numbers (docs/tou-report.md) (status: open)
 - [2026-12-11] Re-derive gas_tariff.py and slc_tariff.py from each new Enbridge/SLC bill (Enbridge gas cost is quarterly; SLC sewer units reset each July from Dec-Feb use) (status: open)

@@ -18,8 +18,10 @@ import pytest
 from energy_report.ha_recorder import (
     get_binary_sensor_intervals,
     get_current_gated_temperature,
+    KnownState,
     get_device_tracker_zone_intervals,
     get_gated_temperature_samples,
+    get_last_known_state,
     get_last_numeric_reading,
     get_last_numeric_value_at_or_before,
     get_latest_attributes,
@@ -651,3 +653,36 @@ def test_value_at_or_before_is_none_before_the_first_reading_or_for_unknown_enti
 
     assert get_last_numeric_value_at_or_before(conn, "sensor.odometer", _dt(8)) is None
     assert get_last_numeric_value_at_or_before(conn, "sensor.nope", _dt(12)) is None
+
+
+# --- get_last_known_state -------------------------------------------------------
+
+
+def test_last_known_state_skips_trailing_gaps(conn):
+    # A Tesla Fleet reload writes "unknown"; the parked car is still locked.
+    _add_entity(conn, 1, "lock.car")
+    _add_state(conn, 1, "unlocked", _dt(7))
+    _add_state(conn, 1, "locked", _dt(8))
+    _add_state(conn, 1, "unknown", _dt(9))
+    _add_state(conn, 1, "unavailable", _dt(10))
+
+    assert get_last_known_state(conn, "lock.car") == KnownState("locked", _dt(8))
+
+
+def test_last_known_state_at_a_past_instant(conn):
+    _add_entity(conn, 1, "lock.car")
+    _add_state(conn, 1, "unlocked", _dt(7))
+    _add_state(conn, 1, "unknown", _dt(8))
+    _add_state(conn, 1, "locked", _dt(9))
+
+    assert get_last_known_state(conn, "lock.car", _dt(8, 30)) == KnownState("unlocked", _dt(7))
+    assert get_last_known_state(conn, "lock.car", _dt(9)) == KnownState("locked", _dt(9))
+
+
+def test_last_known_state_none_without_a_real_state(conn):
+    _add_entity(conn, 1, "lock.car")
+    _add_state(conn, 1, "unknown", _dt(7))
+
+    assert get_last_known_state(conn, "lock.car") is None
+    assert get_last_known_state(conn, "lock.nope") is None
+    assert get_last_known_state(conn, "lock.car", _dt(6)) is None

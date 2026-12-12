@@ -71,15 +71,21 @@ def test_neighbor_hrefs_third_page_now_has_both_neighbors():
     assert next_href == "/utilities/"
 
 
-def test_neighbor_hrefs_utilities_sits_between_energy_and_control():
+def test_neighbor_hrefs_utilities_sits_between_energy_and_cars():
     prev_href, next_href = _neighbor_hrefs("utilities")
     assert prev_href == "/energy-report/"
+    assert next_href == "/cars/"
+
+
+def test_neighbor_hrefs_cars_sits_between_utilities_and_control():
+    prev_href, next_href = _neighbor_hrefs("cars")
+    assert prev_href == "/utilities/"
     assert next_href == "/control/"
 
 
 def test_neighbor_hrefs_last_page_has_no_next():
     prev_href, next_href = _neighbor_hrefs("control")
-    assert prev_href == "/utilities/"
+    assert prev_href == "/cars/"
     assert next_href is None
 
 
@@ -107,7 +113,7 @@ def test_render_swipe_nav_script_first_page_prev_is_null():
 def test_render_swipe_nav_script_last_page_next_is_null():
     html = render_swipe_nav_script("control")
 
-    assert 'prevHref = "/utilities/"' in html
+    assert 'prevHref = "/cars/"' in html
     assert "nextHref = null" in html
 
 
