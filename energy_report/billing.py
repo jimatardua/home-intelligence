@@ -21,12 +21,13 @@ tiers in generate_report.py) rather than silently overclaiming completeness.
 
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
 from .archive_loader import HourlyReading
-from .tariffs import is_on_peak, season_for, tariff_for_date
+from .tariffs import TARIFF_VERSIONS, is_on_peak, season_for, tariff_for_date
 
 # See module docstring -- calendar-month billing is an approximation until
 # the account's real billing-cycle start day is confirmed.
@@ -54,24 +55,55 @@ def _group_by_calendar_month(readings: list[HourlyReading]) -> dict[tuple[int, i
     return by_month
 
 
+def _tariff_segments(year: int, month: int) -> list[tuple[date, date]]:
+    """Split a calendar month at every tariff-version change inside it.
+
+    Returns inclusive (first_day, last_day) ranges, one per version in effect
+    during the month -- a single range for any month without a rate change.
+    """
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    cuts = sorted(t.effective_start for t in TARIFF_VERSIONS if first < t.effective_start <= last)
+    starts = [first, *cuts]
+    ends = [date.fromordinal(c.toordinal() - 1) for c in cuts] + [last]
+    return list(zip(starts, ends))
+
+
 def compute_schedule1_cost(readings: list[HourlyReading]) -> list[MonthlyCost]:
-    """Standard (tiered) Schedule 1 cost, grouped by calendar month."""
+    """Standard (tiered) Schedule 1 cost, grouped by calendar month.
+
+    A month that spans a tariff-version change is billed in segments: each
+    segment's metered kWh at that version's rates, with the 400 kWh first
+    block prorated by the segment's share of the month's days. That is the
+    usual utility treatment of a rate change inside a billing period, but
+    it is an assumption here -- RMP's actual line items for the bill that
+    spanned the 2026-08-10 change haven't been checked (see
+    docs/tou-report.md). The alternatives (all-old, all-new, kWh split by
+    days) move that month by less than $2.
+    """
     results: list[MonthlyCost] = []
     for (year, month), month_readings in sorted(_group_by_calendar_month(readings).items()):
         month_start = date(year, month, 1)
-        tariff = tariff_for_date(month_start)
-        season = season_for(month_start, tariff)
+        month_tariff = tariff_for_date(month_start)  # for the customer charge only
+        season = season_for(month_start, month_tariff)
+        days_in_month = calendar.monthrange(year, month)[1]
 
-        total_kwh = sum(r.usage_kwh for r in month_readings)
-        tier1_kwh = min(total_kwh, tariff.tier_threshold_kwh)
-        tier2_kwh = max(total_kwh - tariff.tier_threshold_kwh, 0.0)
+        total_kwh = 0.0
+        energy_cost = 0.0
+        for seg_first, seg_last in _tariff_segments(year, month):
+            tariff = tariff_for_date(seg_first)
+            seg_kwh = sum(r.usage_kwh for r in month_readings if seg_first <= r.start_local.date() <= seg_last)
+            seg_days = (seg_last - seg_first).days + 1
+            threshold = tariff.tier_threshold_kwh * seg_days / days_in_month
+            tier1_kwh = min(seg_kwh, threshold)
+            tier2_kwh = max(seg_kwh - threshold, 0.0)
+            if season_for(seg_first, tariff) == "summer":
+                tier1_cents, tier2_cents = tariff.standard_summer_tier1_cents, tariff.standard_summer_tier2_cents
+            else:
+                tier1_cents, tier2_cents = tariff.standard_winter_tier1_cents, tariff.standard_winter_tier2_cents
+            total_kwh += seg_kwh
+            energy_cost += (tier1_kwh * tier1_cents + tier2_kwh * tier2_cents) / 100.0
 
-        if season == "summer":
-            tier1_cents, tier2_cents = tariff.standard_summer_tier1_cents, tariff.standard_summer_tier2_cents
-        else:
-            tier1_cents, tier2_cents = tariff.standard_winter_tier1_cents, tariff.standard_winter_tier2_cents
-
-        energy_cost = (tier1_kwh * tier1_cents + tier2_kwh * tier2_cents) / 100.0
         results.append(
             MonthlyCost(
                 year=year,
@@ -79,7 +111,7 @@ def compute_schedule1_cost(readings: list[HourlyReading]) -> list[MonthlyCost]:
                 season=season,
                 total_kwh=total_kwh,
                 energy_cost_dollars=energy_cost,
-                customer_charge_dollars=tariff.customer_charge_dollars,
+                customer_charge_dollars=month_tariff.customer_charge_dollars,
             )
         )
     return results

@@ -3,10 +3,10 @@
 Rates are not static: the energy-charge sheet this data was transcribed
 from (P.S.C.U. No. 52, Sheet No. 1.2) is itself a "Second Revision...
 Canceling First Revision," filed 2025-10-15, effective 2025-12-01 -- RMP
-had already revised these exact rates once before, and will again. Every
-real usage data point this project has postdates 2025-12-01, so the single
-version below covers 100% of what exists today, but billing code must keep
-working correctly once RMP files the next rate case.
+had already revised these exact rates once before -- and did again: the
+Third Revision (filed 2026-08-05) changed every energy charge effective
+2026-08-10, in the middle of this project's usage data (which starts
+2026-07-11). Both versions are below.
 
 So this module is a dated *registry* of tariff versions, not a single set
 of constants. `tariff_for_date()` looks up whichever version was actually
@@ -17,7 +17,8 @@ one new `TariffVersion` entry with its own `effective_start`, not a rewrite.
 Source: Rocky Mountain Power, Electric Service Schedule No. 1, State of
 Utah, P.S.C.U. No. 52. Customer charge from Original Sheet No. 1.1 (filed
 2025-05-09, effective 2025-04-25). Energy charges and TOU option from
-Second Revision of Sheet No. 1.2 (filed 2025-10-15, effective 2025-12-01).
+Second Revision of Sheet No. 1.2 (filed 2025-10-15, effective 2025-12-01),
+then Third Revision (filed 2026-08-05, effective 2026-08-10).
 """
 
 from __future__ import annotations
@@ -74,6 +75,24 @@ TARIFF_VERSIONS: list[TariffVersion] = [
         tou_summer_offpeak_cents=7.1296,
         tou_winter_onpeak_cents=28.3924,
         tou_winter_offpeak_cents=6.3094,
+    ),
+    # Third Revision of Sheet No. 1.2 (filed 2026-08-05, effective
+    # 2026-08-10, Docket No. 26-035-T08). Energy charges only: the customer
+    # charge (Sheet 1.1), tier threshold, seasons and on-peak window are
+    # unchanged.
+    TariffVersion(
+        effective_start=date(2026, 8, 10),
+        customer_charge_dollars=12.00,
+        summer_months=frozenset({6, 7, 8, 9}),
+        tier_threshold_kwh=400.0,
+        standard_summer_tier1_cents=9.8332,
+        standard_summer_tier2_cents=12.5263,
+        standard_winter_tier1_cents=8.7020,
+        standard_winter_tier2_cents=11.0852,
+        tou_summer_onpeak_cents=33.6173,
+        tou_summer_offpeak_cents=7.4705,
+        tou_winter_onpeak_cents=29.7498,
+        tou_winter_offpeak_cents=6.6111,
     ),
 ]
 TARIFF_VERSIONS.sort(key=lambda t: t.effective_start)

@@ -511,7 +511,8 @@ footer{{text-align:center;font-size:11px;color:var(--muted);padding:10px 0}}
 
 <footer>
   {ctx.guarantee_note}<br>
-  Billing-month tiering approximated with calendar-month boundaries (actual RMP billing-cycle start date unknown).
+  Billing-month tiering approximated with calendar-month boundaries (RMP's own cycle runs roughly the 22nd to the 20th).
+  RMP's rates changed on 2026-08-10; August's standard-plan cost splits at that date, with the 400 kWh block shared by days on each side (an assumption, not checked against the bill).
   A/C draw is a nameplate-derived estimate (~5.8 kW), not measured.
   Generated {ctx.generated_at.strftime('%Y-%m-%d %H:%M %Z')}.
 </footer>

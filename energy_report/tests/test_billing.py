@@ -81,3 +81,47 @@ def test_missing_hours_are_excluded_not_zero():
     [month] = compute_schedule1_cost(readings)
     assert month.total_kwh == 50.0
     assert month.customer_charge_dollars == 12.00  # still just one customer charge
+
+
+# --- the 2026-08-10 rate change (Third Revision of Sheet 1.2) -----------------------
+# Summer standard: 9.3199 / 12.0130 before, 9.8332 / 12.5263 from Aug 10.
+# Summer TOU: 32.0834 / 7.1296 before, 33.6173 / 7.4705 from Aug 10.
+
+
+def test_months_after_the_change_use_the_new_rates():
+    readings = [_reading(2026, 9, 1, h, 10.0) for h in range(5)]
+    [month] = compute_schedule1_cost(readings)
+    assert month.energy_cost_dollars == pytest.approx(50.0 * 9.8332 / 100.0)
+
+
+def test_month_spanning_the_change_bills_each_side_at_its_own_rates():
+    # 100 kWh on Aug 9 (old) and 100 kWh on Aug 10 (new): both well inside
+    # their side's prorated block (400 x 9/31 = 116.1 and 400 x 22/31 = 283.9).
+    readings = [_reading(2026, 8, 9, h, 10.0) for h in range(10)] + [_reading(2026, 8, 10, h, 10.0) for h in range(10)]
+    [month] = compute_schedule1_cost(readings)
+    assert month.total_kwh == 200.0
+    assert month.energy_cost_dollars == pytest.approx((100.0 * 9.3199 + 100.0 * 9.8332) / 100.0)
+    assert month.customer_charge_dollars == 12.00
+
+
+def test_the_400_kwh_block_is_prorated_by_days_across_the_change():
+    # 200 kWh before the change: the old side's block is 400 x 9/31 kWh, the
+    # rest of that 200 is tier 2 at the old rate. Nothing after the change.
+    readings = [_reading(2026, 8, 1, h, 10.0) for h in range(20)]
+    [month] = compute_schedule1_cost(readings)
+    block = 400.0 * 9 / 31
+    expected = (block * 9.3199 + (200.0 - block) * 12.0130) / 100.0
+    assert month.energy_cost_dollars == pytest.approx(expected)
+
+
+def test_month_without_a_change_keeps_the_whole_block():
+    # 410 kWh in September: one segment, the full 400 kWh block.
+    readings = [_reading(2026, 9, 1 + h // 24, h % 24, 10.0) for h in range(41)]
+    [month] = compute_schedule1_cost(readings)
+    assert month.energy_cost_dollars == pytest.approx((400.0 * 9.8332 + 10.0 * 12.5263) / 100.0)
+
+
+def test_tou_hours_either_side_of_the_change_use_their_own_rates():
+    # Fri Aug 7 6pm (on-peak, old) and Mon Aug 10 6pm (on-peak, new).
+    [month] = compute_tou_cost([_reading(2026, 8, 7, 18, 1.0), _reading(2026, 8, 10, 18, 1.0)])
+    assert month.energy_cost_dollars == pytest.approx((32.0834 + 33.6173) / 100.0)

@@ -28,6 +28,7 @@ whichever tiers they really pushed the bill into. Before taxes and fees.
 
 from __future__ import annotations
 
+import calendar
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -252,10 +253,17 @@ def charging_kwh_by_hour(
 
 def _energy_charge(kwh: float, month_first: date) -> float:
     """Schedule 1 standard energy charge for a month's total usage (no
-    customer charge, no taxes), via the energy report's own billing code."""
-    start = datetime(month_first.year, month_first.month, 1, tzinfo=LOCAL_TZ)
-    reading = HourlyReading(start_local=start, usage_kwh=kwh, source_date=month_first, fetched_at=start)
-    [month] = compute_schedule1_cost([reading])
+    customer charge, no taxes), via the energy report's own billing code.
+
+    The total is spread evenly over the month's days, so a month that spans
+    a rate change (August 2026) bills each side at its own rates rather
+    than putting everything on the first day's."""
+    days = calendar.monthrange(month_first.year, month_first.month)[1]
+    readings = []
+    for day in range(1, days + 1):
+        start = datetime(month_first.year, month_first.month, day, tzinfo=LOCAL_TZ)
+        readings.append(HourlyReading(start_local=start, usage_kwh=kwh / days, source_date=start.date(), fetched_at=start))
+    [month] = compute_schedule1_cost(readings)
     return month.energy_cost_dollars
 
 

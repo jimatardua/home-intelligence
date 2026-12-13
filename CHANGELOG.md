@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.68] - 2026-12-13
+- Energy report: RMP's Schedule 1 rate change of 2026-08-10 (Third Revision of Sheet 1.2) added as a second tariff version; August's standard-plan cost is split at the change with the 400 kWh block prorated by days, and the Cars page's charging cost spreads each month over its days so August is split too.
+
 ## [1.0.67] - 2026-12-12
 - Energy report: a month-by-month table comparing the standard plan, TOU as used, and TOU with all car charging moved off-peak, with the on-peak charging in its own column and a note on what it cost; the sensitivity note now says its levers are savings within TOU, not against the standard plan.
 
