@@ -26,6 +26,15 @@
   to install or update anything until its one-time warning has been opened
   and accepted in the UI (accepted 2026-12-13); a refused `update.install`
   returns HTTP 500 and changes nothing
+- **Companion app off home Wi-Fi: set its External URL by hand.** HA's own
+  `external_url` and `internal_url` are unset. In the app's default "Most
+  secure" connection mode it uses the internal URL only on the home Wi-Fi
+  network (by name; Tailscale doesn't count), and with no external URL it
+  fails with "no URL that we are allowed to use". The browser isn't affected.
+  On each phone or tablet: Settings → Companion app → Servers → domus →
+  External URL = `https://domus.ardua.com`. Done on Jim's phone 2026-12-13;
+  repeat it for any new device or reinstall. Setting HA's Internet URL
+  (Settings → System → Network) may let the app pick it up instead; untried
 - Installed with `BYPASS_OS_CHECK=true` — installer wants Debian 13; Debian 12
   works in practice but this is unsupported. Revisit before any Supervisor
   major-version update; do not assume auto-updates are safe unattended.
