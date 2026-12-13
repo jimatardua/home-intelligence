@@ -264,9 +264,6 @@ Not scheduled; picked up when convenient.
 - **Optional: route Alexa through HA** instead of brand skills, so app and
   network choices stop mattering to Alexa. Check what
   `alexa_smart_home_bridge/` already covers first.
-- **Upgrade HA core before taking tuya-local updates.** tuya-local is pinned
-  to its 2026.8.0 release; later releases need HA 2026.11+, and domus runs
-  2026.7.2. See hardware.md's caveats on updating this unsupported
-  Debian 12 Supervised install. The step-by-step plan (target 2026.12.2,
-  alexa_media first, then core, then tuya-local) is in
-  docs/ha-core-upgrade-plan.md, awaiting a go-ahead.
+- **Done (2026-12-13): HA core upgraded to 2026.12.2**, then tuya-local
+  2026.11.2, Mosquitto 7.1.3 and Matter Server 9.3.0. The record is in
+  docs/ha-core-upgrade-plan.md.

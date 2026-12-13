@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.68] - 2026-12-13
+- Record the finished HA core upgrade on domus (2026.7.2 → 2026.12.2, then tuya-local 2026.11.2, Mosquitto 7.1.3, Matter Server 9.3.0): new versions and the Marketplace warning in hardware.md, the outcome in the plan, roadmap and backlog item closed, NoMachine failure logged.
+
 ## [1.0.67] - 2026-12-12
 - Energy report: a month-by-month table comparing the standard plan, TOU as used, and TOU with all car charging moved off-peak, with the on-peak charging in its own column and a note on what it cost; the sensitivity note now says its levers are savings within TOU, not against the standard plan.
 

@@ -1,8 +1,9 @@
 # Home Assistant core upgrade plan: 2026.7.2 → 2026.12.2 (domus)
 
-**Status: proposed, awaiting Jim's go-ahead (2026-12-11). Nothing on domus has
-been changed.** No backup has been taken, nothing updated, nothing restarted.
-Everything below the "Plan" heading is a proposal.
+**Status: done (2026-12-12/13).** Every step ran with Jim's go-ahead and
+passed its checks; the outcome is under "What happened" at the end. The plan
+below is kept as written, apart from the tuya-local entry version (13.26, not
+13.25).
 
 Why now: domus is reachable from the internet as `domus.ardua.com` through
 sideshowbob, and core is five releases behind. That includes 2026.8.0's fix
@@ -107,7 +108,7 @@ plus the [developer blog](https://contributors.home-assistant.io/blog).
 | Usernames must be lowercase; auth legacy mode removed | 2026.10 | No. The one user is lowercase. |
 | A state condition combining `for` with an attribute, a state list or another entity fails validation | 2026.10 | No. No automation uses a state condition with `for`. |
 | Matter: concentration sensors use device units; multi-outlet devices become child devices | 2026.11 / 2026.12 | Low. Check the Eve Weather sensor, which feeds the weather-upload automations. |
-| tuya-local renamed button event types (2026.8.1), select options with no migration (2026.10.0), removed deprecations (2026.11.2); open issue #6481: button events change again on HA 2026.12. Config entries migrate 13.22 → 13.25 | tuya-local | Low. The four spots are `cct_lightbulb` lights with a timer and a do-not-disturb switch: no buttons, no selects. The entry migration is one-way (see rollback). |
+| tuya-local renamed button event types (2026.8.1), select options with no migration (2026.10.0), removed deprecations (2026.11.2); open issue #6481: button events change again on HA 2026.12. Config entries migrate 13.22 → 13.25 (in fact 13.26 on 2026-12-13) | tuya-local | Low. The four spots are `cct_lightbulb` lights with a timer and a do-not-disturb switch: no buttons, no selects. The entry migration is one-way (see rollback). |
 | Recorder schema | any | Unknown. No developer-blog post on schema or statistics API changes in the window was found. `energy_report/ha_recorder.py` reads `states`, `states_meta`, `state_attributes`, `statistics` and `statistics_meta` directly, so check the pages that use it (check list). |
 | Persistent notifications fire `update_type: updated`; installing/skipping updates and the MQTT publish/dump actions need admin; calendar/sun offset sign semantics; frontend needs Chrome 67, Safari 15.4 or Firefox 98 or newer | 2026.9–2026.11 | No known use. |
 
@@ -210,13 +211,13 @@ the check list below. Let it run for a day before step 4. Rollback is below.
 
 Only once core is stable on 2026.12.2. Take a quick backup first
 (`ha backups new --name "pre tuya-local 2026.11.2"`), because the entry
-migration (13.22 → 13.25) is one-way. Marketplace (formerly HACS) →
+migration (13.22 → 13.26; the survey expected 13.25) is one-way. Marketplace (formerly HACS) →
 tuya-local → 2026.11.2, then `ha core restart`. With the rear wall switch
 **on** (Jim), check all four `light.rear_spot_N`: available, on/off,
 brightness, 2700/4000/6500 K, then restore their previous states, as on
 2026-12-02. Remove the "ignore HACS update offers" note from hardware.md.
 **Rollback:** reinstall 2026.8.0 and restore this step's backup (HA only):
-2026.8.0 won't load entries already migrated to 13.25.
+2026.8.0 won't load entries already migrated to 13.26.
 
 ### Step 5: add-ons, one at a time
 
@@ -287,3 +288,34 @@ Supervisor's add-on commands, not `docker`, per hardware.md.
   carries the same unknown. Moving domus to HAOS (backup, fresh HAOS on the
   Pi, restore) would remove it. It needs its own plan, because hardware.md's
   Wi-Fi + Ethernet, DNS and pfSense-ARP notes all assume a Debian host.
+
+## What happened (2026-12-12/13)
+
+- **Step 1:** full backup `1d521068` (core 2026.7.2), copied to
+  `~/Backups/domus/` on homer and checked.
+- **Step 2 (Dec 12, 08:34-08:45):** alexa_media 5.24.1 (alexapy 1.40.0).
+  The entry loaded, all 8 `notify.alexa_media_*` services were present and a
+  TTS test was heard.
+- **Step 3 (Dec 12, 08:49):** core 2026.12.2. Recorder schema was already
+  53, so no migration ran. All entries loaded, including the new built-in
+  `marketplace` (formerly HACS). The check list passed; Alexa voice control
+  worked.
+- **Step 4 (Dec 13, 16:12):** backup `6c4f13c6`, then tuya-local 2026.11.2.
+  The first install was refused (HTTP 500) until Jim accepted the
+  Marketplace's one-time warning in the UI. Entries migrated 13.22 → 13.26.
+  With the rear wall switch on, all four spots passed on/off, brightness and
+  2700/4000/6500 K, and were restored to their prior state.
+- **Step 5 (Dec 13, 16:18 and 16:21):** Mosquitto 7.1.3 (both collectors and
+  HA reconnected within 10 s), then Matter Server 9.3.0 (Eve node back after
+  its first report; the next weather upload succeeded). The full check list
+  passed with no newly unavailable entities.
+- **Not part of the plan:** on Dec 12 at 15:05 a fleet patch run from homer
+  ran `apt-get dist-upgrade` on domus (kernel 6.12.115 → 6.12.119, Docker,
+  containerd) and rebooted it at 15:07, between steps 3 and 4. HA came back
+  cleanly. Since that boot `nxserver.service` (NoMachine) fails at start
+  (exit 127), which Supervisor reports as a `systemd_unit_failed` issue.
+- **Blinds:** intermittent misses seen after step 3 come from the NeoSmart
+  hub/RF side, not the upgrade: with debug logging on, one press sent a
+  single group command, the hub returned 200 and all four office blinds moved.
+- **Not checked by Claude:** remote login on cellular and the three
+  `mobile_app` devices reconnecting.
