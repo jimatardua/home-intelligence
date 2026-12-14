@@ -17,9 +17,24 @@
 - Debian 12 Bookworm (bare metal, not a VM)
 - 458GB USB drive
 - 192.168.128.20 / domus.ardua.lan
-- HA Supervised 4.0.1, machine type raspberrypi4-64. As of 2026-12-11:
-  core 2026.7.2, Supervisor 2026.12.2 (auto-updates), Debian 12.15, Docker
-  29.10.0. The core upgrade plan is in docs/ha-core-upgrade-plan.md
+- HA Supervised 4.0.1, machine type raspberrypi4-64. As of 2026-12-13:
+  core 2026.12.2, Supervisor 2026.12.2 (auto-updates), Debian 12.15, Docker
+  29.10.2, kernel 6.12.119. Add-ons: Mosquitto 7.1.3, Matter Server 9.3.0.
+  Core was upgraded from 2026.7.2 on 2026-12-12/13; the steps, checks and
+  rollback are in docs/ha-core-upgrade-plan.md
+- HACS is built into core since 2026.11 as the **Marketplace**. It refuses
+  to install or update anything until its one-time warning has been opened
+  and accepted in the UI (accepted 2026-12-13); a refused `update.install`
+  returns HTTP 500 and changes nothing
+- **Companion app off home Wi-Fi: set its External URL by hand.** HA's own
+  `external_url` and `internal_url` are unset. In the app's default "Most
+  secure" connection mode it uses the internal URL only on the home Wi-Fi
+  network (by name; Tailscale doesn't count), and with no external URL it
+  fails with "no URL that we are allowed to use". The browser isn't affected.
+  On each phone or tablet: Settings → Companion app → Servers → domus →
+  External URL = `https://domus.ardua.com`. Done on Jim's phone 2026-12-13;
+  repeat it for any new device or reinstall. Setting HA's Internet URL
+  (Settings → System → Network) may let the app pick it up instead; untried
 - Installed with `BYPASS_OS_CHECK=true` — installer wants Debian 13; Debian 12
   works in practice but this is unsupported. Revisit before any Supervisor
   major-version update; do not assume auto-updates are safe unattended.
@@ -190,10 +205,10 @@
   Onforu app into Tuya's own app ("Tuya – Smart Life, Smart Living") and
   added to HA with tuya-local, using the cloud-assisted QR login (no Tuya
   developer project needed). tuya-local isn't in HACS's default list; it was
-  added as a custom repository (`make-all/tuya-local`) and pinned to release
-  2026.8.0 (its manifest says 2026.7.2), the newest that supports domus's HA
-  2026.7.2. Later releases need HA 2026.11+, so ignore HACS's update offers
-  until HA is upgraded. Detected as `cct_lightbulb`: `light.rear_spot_2`,
+  added as a custom repository (`make-all/tuya-local`). It ran 2026.8.0 until
+  the core upgrade, and has been on 2026.11.2 since 2026-12-13 (config
+  entries migrated 13.22 → 13.26, one-way; all four spots re-tested). Updates
+  can be taken normally now. Detected as `cct_lightbulb`: `light.rear_spot_2`,
   white only, 2700-6500 K. Also exposes `time.rear_spot_2_timer` and
   `switch.rear_spot_2_do_not_disturb`. Keep do-not-disturb off so the
   light comes on when the wall switch restores power. On/off, brightness and
