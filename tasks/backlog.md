@@ -17,3 +17,4 @@
 - [2026-12-11] Re-derive gas_tariff.py and slc_tariff.py from each new Enbridge/SLC bill (Enbridge gas cost is quarterly; SLC sewer units reset each July from Dec-Feb use) (status: open)
 - [2026-12-11] Refresh the Cars page's gas prices (cars_dashboard/gas.py GAS_PRICES, AAA Salt Lake City average) monthly or so, and spot-check the twins' EPA mpg on fueleconomy.gov (blocked from homer when added) (status: open)
 - [2026-12-13] nxserver.service (NoMachine) on domus fails at every start since the 2026-12-12 patch reboot (exit 127, start-limit-hit; Supervisor lists it as systemd_unit_failed): fix or remove it (docs/ha-core-upgrade-plan.md "What happened") (status: open)
+- [2026-12-13] Bill the energy report on RMP's real cycle (about the 22nd to the 20th; 07/22-08/20/2026 confirmed) instead of calendar months, and check the Aug 2026 bill's line items for how RMP split the Aug 10 rate change (energy_report/billing.py; docs/tou-report.md) (status: open)

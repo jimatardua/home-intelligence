@@ -17,9 +17,24 @@ from energy_report.tariffs import (
 )
 
 
-def test_tariff_for_date_returns_current_version():
+def test_tariff_for_date_returns_the_version_in_effect():
     t = tariff_for_date(date(2026, 7, 13))
     assert t.effective_start == date(2025, 12, 1)
+
+
+def test_august_2026_rate_change_takes_effect_on_the_10th():
+    """Third Revision of Sheet No. 1.2, effective 2026-08-10."""
+    before = tariff_for_date(date(2026, 8, 9))
+    on = tariff_for_date(date(2026, 8, 10))
+    assert before.effective_start == date(2025, 12, 1)
+    assert before.standard_summer_tier1_cents == 9.3199
+    assert on.effective_start == date(2026, 8, 10)
+    assert (on.standard_summer_tier1_cents, on.standard_summer_tier2_cents) == (9.8332, 12.5263)
+    assert (on.standard_winter_tier1_cents, on.standard_winter_tier2_cents) == (8.7020, 11.0852)
+    assert (on.tou_summer_onpeak_cents, on.tou_summer_offpeak_cents) == (33.6173, 7.4705)
+    assert (on.tou_winter_onpeak_cents, on.tou_winter_offpeak_cents) == (29.7498, 6.6111)
+    assert on.customer_charge_dollars == before.customer_charge_dollars == 12.00
+    assert on.tier_threshold_kwh == before.tier_threshold_kwh == 400.0
 
 
 def test_tariff_for_date_raises_before_earliest_version():

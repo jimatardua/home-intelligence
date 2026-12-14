@@ -16,7 +16,23 @@ collection layer only; this report is generated separately, the same way
 a self-contained stdlib Python script reads the data, renders a static
 Chart.js HTML page, cron regenerates it every 2 hours, nginx serves it.
 
-## Confirmed tariff data (RMP Schedule 1, Utah, effective Dec 1, 2025)
+## Confirmed tariff data (RMP Schedule 1, Utah)
+
+Two versions apply to this project's data (which starts 2026-07-11):
+
+| | Dec 1, 2025 -- Aug 9, 2026 | From Aug 10, 2026 |
+|---|---|---|
+| Source | Second Revision of Sheet 1.2 | Third Revision of Sheet 1.2 (filed Aug 5, 2026, Docket 26-035-T08) |
+| Standard, Jun-Sep (first 400 / above) | 9.3199 / 12.0130 ¢ | 9.8332 / 12.5263 ¢ |
+| Standard, Oct-May (first 400 / above) | 8.2477 / 10.6309 ¢ | 8.7020 / 11.0852 ¢ |
+| TOU, Jun-Sep (on / off-peak) | 32.0834 / 7.1296 ¢ | 33.6173 / 7.4705 ¢ |
+| TOU, Oct-May (on / off-peak) | 28.3924 / 6.3094 ¢ | 29.7498 / 6.6111 ¢ |
+
+The customer charge ($12.00, Sheet 1.1), the 400 kWh threshold, the
+seasons and the on-peak window are unchanged. The detail below describes
+the Dec 1, 2025 version as first transcribed.
+
+### As first transcribed (effective Dec 1, 2025)
 
 Read directly from RMP's PSC-filed tariff PDFs, not a secondhand summary.
 Both plans share a $12.00/month customer charge (single-family,
@@ -44,7 +60,7 @@ exist to compare.
 
 **Tariffs are versioned, not static.** The energy-charge sheet actually read
 is itself a "Second Revision... Canceling First Revision" -- RMP has already
-revised these exact rates once and will again. `tariffs.py` holds a dated
+revised these exact rates once, and did again on Aug 10, 2026 (table above). `tariffs.py` holds a dated
 registry (`TARIFF_VERSIONS`, each entry with its own `effective_start`), and
 every billing calculation looks up whichever version was actually in effect
 for the hour being billed via `tariff_for_date()` -- never "whatever's
@@ -236,7 +252,19 @@ wrong data" convention as everywhere else in this module.
 
 **Billing-month tiering** approximates with calendar-month boundaries
 (`BILLING_CYCLE_START_DAY`), stated explicitly in the report rather than
-buried.
+buried. RMP's real cycle runs roughly the 22nd to the 20th (the bill
+summary for 07/22-08/20/2026 confirms it).
+
+**A rate change inside a month** (Aug 10, 2026) splits the standard plan's
+month into segments: each segment's metered kWh at its own version's rates,
+with the 400 kWh first block prorated by the segment's share of the
+month's days. TOU needs nothing special, since every hour looks up its own
+rate. The split is the usual utility treatment but is not confirmed
+against RMP's line items: the emailed bill notices carry only totals. On
+the real August usage the alternatives -- all old rates, all new, or kWh
+split by days -- land within $1.65 of each other for the month (and within
+$4 of the old-rates-only figure the report used before the new version was
+added), so the open question cannot move the plan comparison materially.
 
 **Cron sequencing** doesn't chase RMP's variable daily-poll time -- the
 report is self-describing, using each archive file's own `fetched_at`
@@ -340,7 +368,10 @@ stdlib-only in production; pytest is a dev-only dependency in a scoped
   charging doesn't confirm the car will actually be plugged in and idle
   during the hypothetical off-peak window.
 - **Billing-cycle start day is assumed, not confirmed** -- calendar-month
-  boundaries are a stated approximation, not RMP's actual billing cycle.
+  boundaries are a stated approximation, not RMP's actual billing cycle
+  (roughly the 22nd to the 20th).
+- **How RMP split the August 2026 bill across its Aug 10 rate change is
+  assumed** -- see "A rate change inside a month" above; worth under $2.
 - **Winter projections are deliberately withheld until winter data exists**
   -- there is currently no mechanism to validate a winter-rate projection
   built from summer usage patterns, and showing one anyway would be a

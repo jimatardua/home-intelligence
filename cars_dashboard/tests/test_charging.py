@@ -148,21 +148,30 @@ def test_attribute_hours_keeps_the_window_and_drops_empty_hours():
 
 # --- marginal_charging_cost ------------------------------------------------------------
 
-# Schedule 1 winter (December): 8.2477 c/kWh for the first 400 kWh, 10.6309 above.
+# Schedule 1 winter (December, rates effective 2026-08-10): 8.7020 c/kWh for the
+# first 400 kWh, 11.0852 above.
 
 
 def test_charging_above_the_tier_is_priced_at_the_upper_tier():
-    assert marginal_charging_cost(900, 300, date(2026, 12, 1)) == pytest.approx(300 * 0.106309)
+    assert marginal_charging_cost(900, 300, date(2026, 12, 1)) == pytest.approx(300 * 0.110852)
 
 
 def test_charging_straddling_the_tier_boundary_is_priced_in_both():
     # Without the cars, 350 kWh; with them, 500: 50 at tier 1, 100 at tier 2.
-    expected = 50 * 0.082477 + 100 * 0.106309
+    expected = 50 * 0.087020 + 100 * 0.110852
     assert marginal_charging_cost(500, 150, date(2026, 12, 1)) == pytest.approx(expected)
 
 
 def test_house_below_the_charging_is_treated_as_all_charging():
-    assert marginal_charging_cost(100, 150, date(2026, 12, 1)) == pytest.approx(150 * 0.082477)
+    assert marginal_charging_cost(100, 150, date(2026, 12, 1)) == pytest.approx(150 * 0.087020)
+
+
+def test_month_spanning_a_rate_change_bills_each_side_at_its_own_rates():
+    # August 2026: rates changed on the 10th, so 9 of 31 days are old rates
+    # and 22 are new. 310 kWh of charging alone, spread evenly, stays inside
+    # each side's prorated 400 kWh block.
+    expected = 310 * 9 / 31 * 0.093199 + 310 * 22 / 31 * 0.098332
+    assert marginal_charging_cost(310, 310, date(2026, 8, 1)) == pytest.approx(expected)
 
 
 def test_no_tariff_for_the_date_gives_no_cost():

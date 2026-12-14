@@ -105,8 +105,8 @@ def test_electricity_cost_is_energy_plus_prorated_customer_charge(recorder):
 
     s = electricity_summary(recorder.conn, NOW)
 
-    # 240 kWh in winter tier 1 at 8.2477¢ + $12 × 10/31.
-    expected = 240 * 0.082477 + 12 * 10 / 31
+    # 240 kWh in winter tier 1 at 8.7020¢ + $12 × 10/31.
+    expected = 240 * 0.087020 + 12 * 10 / 31
     assert _values(s.month)["Cost est. (before tax)"] == f"${expected:,.2f}"
 
 
