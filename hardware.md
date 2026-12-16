@@ -261,6 +261,20 @@ Tesla Wall Connector connected through pool house panel.
   core Tesla Wall Connector integration since 2026-12-11. Both cars charge
   only from it. Its `total_power` sensor overstates on this split-phase
   circuit; the energy counters are right. See `docs/cars-dashboard.md`.
+- **It can hang in "negotiating" after a power outage; a breaker cycle fixes
+  it.** Found live 2026-12-15: after a ~2.5 h outage it came back powered
+  (238 V), on Wi-Fi and with no alerts, but would not charge. `/vitals`
+  showed `evse_state` 6 (HA status `negotiating`), `contactor_closed` false,
+  a flat pilot (`pilot_high_v` = `pilot_low_v` = 8.7, so no current on
+  offer) and `evse_not_ready_reasons` [4, 14]; the car reported `no_power`.
+  Re-plugging the car did not clear it. Fix: unplug the car, turn the Wall
+  Connector's breaker in the pool house panel off for about a minute, back
+  on, plug in again -- it went to state 11 (`charging`) within ten seconds
+  and ramped to 40.8 A. For comparison, healthy idle is state 1 with reasons
+  [2, 4, 8], healthy charging is state 11 with reasons [1]. Tesla does not
+  document the reason codes, so the root cause is unconfirmed (a hung state
+  from a messy power restore is the guess). Check with
+  `curl http://10.0.128.108/api/1/vitals` before blaming the car.
 
 ## Planned
 
