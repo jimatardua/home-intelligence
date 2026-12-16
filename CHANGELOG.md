@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.71] - 2026-12-15
+- hardware.md: the Tesla Wall Connector can hang in "negotiating" after a power outage (seen 2026-12-15); how to recognise it from `/vitals` and the breaker-cycle fix.
+
 ## [1.0.70] - 2026-12-14
 - Energy report: RMP's Schedule 1 rate change of 2026-08-10 (Third Revision of Sheet 1.2) added as a second tariff version; August's standard-plan cost is split at the change with the 400 kWh block prorated by days, and the Cars page's charging cost spreads each month over its days so August is split too.
 
