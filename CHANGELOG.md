@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.73] - 2026-12-20
+- EV charging alerts: an HA notification when a plugged-in car isn't charging (20 min; Wall Connector stuck, car under its limit, or no energy at all) and when a car's charge limit is set below 70% (30 min), plus a matching warning on the Cars page. New `ha_config/` (HA package + custom Jinja templates, tests on HA's own template engine, deploy script); domus now loads `packages/`.
+
 ## [1.0.72] - 2026-12-20
 - Sensus water: the meter odometer is converted from ft³ (SLC's `latestReadUsage` unit, whatever `usageUnit` says) so it reads real CCF; old wrong-unit recorder history cleared on domus. HA's Energy Dashboard set up with RMP electricity, gas ($1.04/CCF), water and the Wall Connector. NoMachine removed from domus (its failed unit is gone). The GFiber spotlight-blocking item is dropped as not achievable.
 

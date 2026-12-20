@@ -1,0 +1,79 @@
+# EV charging alerts: a plugged-in car that isn't charging, and a charge limit
+# set unusually low. Logic lives in custom_templates/ev_charging.jinja; this
+# file only wires it up. Deployed by ha_config/deploy.sh; see
+# docs/ev-charging-alerts.md. Notifications go to Jim's iPhone, the only
+# phone with the HA Companion app.
+
+template:
+  - binary_sensor:
+      - name: "EV charging stalled"
+        unique_id: ev_charging_stalled
+        device_class: problem
+        icon: mdi:ev-plug-type2
+        state: >-
+          {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim != '' }}
+        attributes:
+          reason: >-
+            {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim }}
+      - name: "Jim's Tesla charge limit low"
+        unique_id: jim_s_tesla_charge_limit_low
+        device_class: problem
+        icon: mdi:battery-alert
+        state: >-
+          {% from 'ev_charging.jinja' import ev_limit_low %}{{ ev_limit_low('jim_s_tesla', this.state) | trim }}
+      - name: "Irina's Tesla charge limit low"
+        unique_id: irina_s_tesla_charge_limit_low
+        device_class: problem
+        icon: mdi:battery-alert
+        state: >-
+          {% from 'ev_charging.jinja' import ev_limit_low %}{{ ev_limit_low('irina_s_tesla', this.state) | trim }}
+
+automation:
+  - id: ev_charging_stalled_notify
+    alias: "EV: notify when a plugged-in car isn't charging"
+    description: >-
+      Fires when binary_sensor.ev_charging_stalled has been on for 20 minutes
+      (see custom_templates/ev_charging.jinja for what counts). At most one
+      notification every 3 hours, so Wall Connector dropouts that flip the
+      sensor off and on again don't repeat it.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ev_charging_stalled
+        to: "on"
+        for: "00:20:00"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ this.attributes.last_triggered is none
+             or (now() - this.attributes.last_triggered).total_seconds() > 3 * 3600 }}
+    actions:
+      - action: notify.mobile_app_jmr_iphone_14
+        data:
+          title: "Car not charging"
+          message: >-
+            {% from 'ev_charging.jinja' import ev_stall_message %}{{ ev_stall_message() | trim }}
+
+  - id: ev_charge_limit_low_notify
+    alias: "EV: notify when a car's charge limit is set low"
+    description: >-
+      Fires when a car's charge-limit-low sensor has been on for 30 minutes.
+      The sensor holds its state while Tesla Fleet reports "unknown", so
+      cloud dropouts don't repeat the notification.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id:
+          - binary_sensor.jim_s_tesla_charge_limit_low
+          - binary_sensor.irina_s_tesla_charge_limit_low
+        not_from: ["unknown", "unavailable"]  # not on every HA restart
+        to: "on"
+        for: "00:30:00"
+    actions:
+      - variables:
+          car_key: "{{ trigger.entity_id | replace('binary_sensor.', '') | replace('_charge_limit_low', '') }}"
+      - action: notify.mobile_app_jmr_iphone_14
+        data:
+          title: "Charge limit set low"
+          message: >-
+            {% from 'ev_charging.jinja' import ev_limit_low_message %}{{ ev_limit_low_message(car_key) | trim }}
