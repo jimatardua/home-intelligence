@@ -52,6 +52,11 @@ Full detail in `docs/sensus-analytics-water.md` in this repository. Summary:
    relabeled to say they are in the selected Unit Type rather than
    "Gallons" -- the math runs in whatever unit is configured. Internal
    keys (`tier1_gallons`, ...) are unchanged so stored entries still load.
+9. **Meter odometer unit** (2026-12-20): `latestReadUsage` is cubic feet
+   on SLC's portal even when `usageUnit` is CCF, so the odometer now
+   converts from cubic feet instead of from `usageUnit`, and falls back to
+   reporting `ft³` (not the API's unit) when the configured unit is
+   unexpected.
 
 Not changed: the core API surface (login endpoint, daily/hourly data
 endpoints, JSON response parsing), the sensor entity set, and the

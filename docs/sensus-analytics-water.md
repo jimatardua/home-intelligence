@@ -183,7 +183,8 @@ reverse-engineered endpoint and response shape are now confirmed live, not
 just inferred from upstream's code.
 
 **Confirmed matches:** billing-cycle usage (1.25 CCF, "Oct 9 2026 to
-date"), daily usage (0.21 CCF), meter odometer (4677.81 CCF), meter ID,
+date"), daily usage (0.21 CCF), meter odometer (4677.81, which matched
+the portal's number but is ft³, not CCF; see finding 9), meter ID,
 address, and coordinates. Billing Cost equals `service_fee + tiered cost`
 exactly, and the same tier math reproduced a real SLC bill's water line to
 the cent ($199.98 for 33 CCF: `5×3.36 + 5×4.13 + 23×5.28 + 41.09`).
@@ -242,6 +243,21 @@ details, not the portal's displayed rates — see finding 3):
    `last_reset` is hard-coded to the first of the calendar month, which
    doesn't line up with that — a latent mismatch for long-term statistics,
    not yet addressed.
+9. **Bug fixed (2026-12-20): the meter odometer is in ft³, whatever
+   `usageUnit` says.** `latestReadUsage` is cubic feet while the same
+   response's `usageUnit` is CCF, so the sensor passed it through as
+   "CCF" 100× too high. Evidence: the SLC bill read the meter at 78 CCF on
+   12/8, the sensor read 7,986.77 on 12/11, and it rose 393 over the next
+   9 days while Billing Usage rose about 4 CCF. `MeterOdometerSensor` now
+   converts from cubic feet (`ODOMETER_RAW_UNIT = "CF"`), and reports
+   `ft³` rather than the API's unit if the configured unit is unexpected.
+   On deploy the old wrong-unit history was removed from the recorder
+   (1,695 hourly and 20,329 5-minute statistics rows, 416 state rows) so
+   the new values didn't register as a meter reset and add a +83.8 CCF
+   spike; a copy of the database from just before is in
+   `/var/lib/homeassistant/backup-pre-odometer-20261220/` on domus. It
+   is the water source of HA's Energy Dashboard
+   ([utilities-dashboard.md](utilities-dashboard.md)).
 
 ## Deferred (not done here, flagged for later)
 
@@ -285,7 +301,7 @@ throwaway venv *outside* the repo:
 
 ```
 python3.14 -m venv /tmp/ha-venv
-/tmp/ha-venv/bin/pip install homeassistant==2026.7.2 pytest
+/tmp/ha-venv/bin/pip install homeassistant==2026.12.2 pytest   # match domus's HA core
 /tmp/ha-venv/bin/python -m pytest custom_components/sensus_analytics/tests -q
 ```
 

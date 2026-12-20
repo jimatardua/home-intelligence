@@ -23,6 +23,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -156,8 +157,14 @@ class UsageConversionMixin:
 
         return usage
 
-    def _get_usage_unit(self):
-        """Determine the unit of measurement for usage sensors."""
+    def _get_usage_unit(self, fallback_unit=None):
+        """Determine the unit of measurement for usage sensors.
+
+        `fallback_unit` is the unit to report when the configured unit is
+        unexpected (so values pass through `_convert_usage` unconverted);
+        it defaults to the API's `usageUnit`. A field whose raw unit is not
+        `usageUnit` (the odometer) must pass its own.
+        """
         config_unit_type = self.coordinator.config_entry.data.get("unit_type")
 
         # Return the user's configured unit type
@@ -167,7 +174,9 @@ class UsageConversionMixin:
         if config_unit_type == "CCF":
             return "CCF"
 
-        # Fallback to API-reported unit if config is unexpected
+        # Fallback to the raw unit if config is unexpected
+        if fallback_unit is not None:
+            return fallback_unit
         return self.coordinator.data.get("usageUnit")
 
 
@@ -329,7 +338,16 @@ class SensusAnalyticsMeterLatitudeSensor(StaticUnitSensorBase):
 
 
 class MeterOdometerSensor(DynamicUnitSensorBase):
-    """Representation of the meter odometer sensor (cumulative total)."""
+    """Representation of the meter odometer sensor (cumulative total).
+
+    SLC's `latestReadUsage` is in cubic feet even though the same response's
+    `usageUnit` says CCF (the bill read the meter at 78 CCF on 2026-12-08;
+    the raw value was 7,986.77 on 12/11 and rose 393 over the next 9 days
+    while billing usage rose about 4 CCF). So it is converted from
+    `ODOMETER_RAW_UNIT`, not from `usageUnit`.
+    """
+
+    ODOMETER_RAW_UNIT = "CF"  # the API's code for cubic feet, as in _convert_usage
 
     def __init__(self, coordinator, entry):
         super().__init__(coordinator, entry)
@@ -344,8 +362,12 @@ class MeterOdometerSensor(DynamicUnitSensorBase):
         return None  # Odometer never resets
 
     @property
+    def native_unit_of_measurement(self):
+        return self._get_usage_unit(fallback_unit=UnitOfVolume.CUBIC_FEET)
+
+    @property
     def native_value(self):
-        return self._convert_usage(self.coordinator.data.get("latestReadUsage"))
+        return self._convert_usage(self.coordinator.data.get("latestReadUsage"), self.ODOMETER_RAW_UNIT)
 
 
 class SensusAnalyticsBillingUsageSensor(DynamicUnitSensorBase):

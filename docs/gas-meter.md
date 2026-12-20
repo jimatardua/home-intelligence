@@ -95,6 +95,10 @@ MQTT topics: `gas_meter/state`, `gas_meter/collector/health`, and
 `gas_meter/collector/status` (`online` / `offline`, which is also the last
 will).
 
+`sensor.gas_meter_total` is also the gas source of HA's Energy Dashboard,
+priced at $1.04/CCF (see [utilities-dashboard.md](utilities-dashboard.md),
+"HA's own Energy Dashboard").
+
 ## Failure handling
 
 - **Child process exits** (dongle unplugged, rtlamr crash): restarted after a
