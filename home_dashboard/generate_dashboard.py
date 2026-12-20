@@ -17,6 +17,7 @@ import datetime as dt_module
 
 from cigar_dashboard.govee_history import get_battery_statuses
 from energy_report.ha_recorder import get_latest_attributes, get_latest_state, open_recorder_db
+from home_dashboard.ev_alerts import get_ev_alerts
 from home_dashboard.forecast import ForecastError, get_forecast_periods
 from home_dashboard.render import (
     DashboardContext,
@@ -147,6 +148,7 @@ def _build_context(db_path: Path, output_dir: Path, tire_log: Path = TIRE_LOG_PA
     carport_temp_f = get_current_carport_temp(conn)
     gas = gas_now(conn, now_local)
     tire_alert, tire_buttons_ = get_tire_strip(conn, tire_log, now_local)
+    ev_alerts = get_ev_alerts(conn, now_local)
 
     return DashboardContext(
         generated_at=now_local,
@@ -171,6 +173,7 @@ def _build_context(db_path: Path, output_dir: Path, tire_log: Path = TIRE_LOG_PA
         gas=gas,
         tire_alert=tire_alert,
         tire_buttons=tire_buttons_,
+        ev_alerts=ev_alerts,
     )
 
 

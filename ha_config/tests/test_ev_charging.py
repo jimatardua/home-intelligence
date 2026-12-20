@@ -264,6 +264,8 @@ def test_package_templates_render_against_the_19_dec_states():
     stalled = sensors["ev_charging_stalled"]
     assert render(stalled["state"], stall_19_dec()) == "True"
     assert render(stalled["attributes"]["reason"], stall_19_dec()) == "below_limit"
+    # The home dashboard's strip names the car from this attribute.
+    assert render(stalled["attributes"]["car"], stall_19_dec()) == "jim_s_tesla"
     irina = sensors["irina_s_tesla_charge_limit_low"]["state"].replace("this.state", "'off'")
     assert render(irina, car("irina_s_tesla", limit="50")) == "true"
 
@@ -295,3 +297,16 @@ def test_low_limit_threshold_matches_the_cars_page():
     render_py = (HA_CONFIG.parent / "cars_dashboard" / "render.py").read_text()
     py_value = int(re.search(r"^LOW_CHARGE_LIMIT_PCT = (\d+)", render_py, re.M).group(1))
     assert jinja_value == py_value
+
+
+def test_home_dashboard_holds_match_the_automations():
+    """The dashboard strip waits as long as the phone notifications do, so
+    the two agree (home_dashboard/ev_alerts.py STALLED_HOLD, LIMIT_LOW_HOLD)."""
+    source = (HA_CONFIG.parent / "home_dashboard" / "ev_alerts.py").read_text()
+
+    def minutes(name: str) -> int:
+        return int(re.search(rf"^{name} = timedelta\(minutes=(\d+)\)", source, re.M).group(1))
+
+    holds = {a["id"]: a["triggers"][0]["for"] for a in package()["automation"]}
+    assert holds["ev_charging_stalled_notify"] == f"00:{minutes('STALLED_HOLD'):02d}:00"
+    assert holds["ev_charge_limit_low_notify"] == f"00:{minutes('LIMIT_LOW_HOLD'):02d}:00"

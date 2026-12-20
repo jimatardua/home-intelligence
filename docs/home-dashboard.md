@@ -548,6 +548,36 @@ Cross-package dependency: `tire_rotation/` must be deployed under
 This makes the dashboard no longer purely read-only: it's the first page
 besides the control panel that sends a POST.
 
+### EV charging alerts in the strip (2026-12-20)
+
+The bottom strip's messages now start with the EV charging alerts from Home
+Assistant (docs/ev-charging-alerts.md): a red "Jim's Tesla plugged in but not
+charging" (or "Wall Connector stuck negotiating: cycle its breaker" / "Wall
+Connector reports an error"), and an amber "Irina's Tesla charge limit 50%
+(usually 80%)" per car. They come before the battery and tire messages, the
+stall first.
+
+- **HA decides; the page only reads.** `ev_alerts.py` reads the three template
+  binary sensors (`binary_sensor.ev_charging_stalled`,
+  `binary_sensor.<car>_charge_limit_low`) from the recorder, plus the stalled
+  sensor's `reason` and `car` attributes. The `car` attribute was added to the
+  HA package for this page.
+- **Same holds as the phone.** A message appears only once its sensor has been
+  on for 20 minutes (stall) or 30 minutes (limit), matching the notifying
+  automations; a test in `ha_config/tests/` keeps the two in step. Without the
+  hold a car that takes a minute to start drawing power would flash the strip
+  red. The hold counts from when the sensor turned on
+  (`energy_report.ha_recorder.get_current_state_since`, HA's `last_changed`):
+  a change of reason doesn't restart it; an "unavailable" row does.
+- **The limit shown is the last real one**, since the sensor stays on while
+  Tesla Fleet reports "unknown"; with no reading at all it says "set low".
+- Cross-package dependency: imports `cars_dashboard.fleet.FLEET_CARS` for the
+  car labels (already deployed alongside, as for `usage_today.py`).
+
+After deploying, the kiosk iPad needs one manual reload: the strip's drawing
+code lives in `index.html`, which the page never reloads on its own. Until
+then the old page simply ignores the new `ev_alerts` field.
+
 ## Known risks / things to watch
 
 - **A/C + EV usage today is an estimate of exactly those two loads, not

@@ -18,6 +18,7 @@ import pytest
 from energy_report.ha_recorder import (
     get_binary_sensor_intervals,
     get_current_gated_temperature,
+    get_current_state_since,
     KnownState,
     get_device_tracker_zone_intervals,
     get_gated_temperature_samples,
@@ -715,3 +716,72 @@ def test_has_real_state_at(conn, at, expected):
 
 def test_has_real_state_at_unknown_entity(conn):
     assert has_real_state_at(conn, "lock.nope", _dt(9)) is False
+
+
+# --- get_current_state_since -----------------------------------------------
+
+
+def _add_attr_state(connection, metadata_id: int, state: str, at_local: datetime, attributes_id: int) -> None:
+    connection.execute("INSERT INTO state_attributes VALUES (?, ?)", (attributes_id, json.dumps({"n": attributes_id})))
+    connection.execute(
+        "INSERT INTO states (metadata_id, state, last_updated_ts, attributes_id) VALUES (?, ?, ?, ?)",
+        (metadata_id, state, at_local.timestamp(), attributes_id),
+    )
+
+
+def test_state_since_is_the_start_of_the_current_run(conn):
+    _add_entity(conn, 9, "binary_sensor.x")
+    _add_state(conn, 9, "on", _dt(8))
+    _add_state(conn, 9, "off", _dt(9))
+    _add_state(conn, 9, "on", _dt(10))
+    conn.commit()
+
+    assert get_current_state_since(conn, "binary_sensor.x") == KnownState(state="on", at_local=_dt(10))
+
+
+def test_state_since_ignores_attribute_only_rows(conn):
+    """A reason change (same state, new attributes) is not a state change."""
+    _add_entity(conn, 9, "binary_sensor.x")
+    _add_attr_state(conn, 9, "on", _dt(10), attributes_id=1)
+    _add_attr_state(conn, 9, "on", _dt(10, 30), attributes_id=2)
+    conn.commit()
+
+    assert get_current_state_since(conn, "binary_sensor.x") == KnownState(state="on", at_local=_dt(10))
+
+
+def test_state_since_a_gap_restarts_the_run(conn):
+    """An HA restart's "unavailable" row means the state was not held through it."""
+    _add_entity(conn, 9, "binary_sensor.x")
+    _add_state(conn, 9, "on", _dt(8))
+    _add_state(conn, 9, "unavailable", _dt(9))
+    _add_state(conn, 9, "on", _dt(9, 1))
+    conn.commit()
+
+    assert get_current_state_since(conn, "binary_sensor.x").at_local == _dt(9, 1)
+
+
+def test_state_since_with_no_earlier_state_starts_at_the_first_row(conn):
+    _add_entity(conn, 9, "binary_sensor.x")
+    _add_state(conn, 9, "off", _dt(7))
+    _add_state(conn, 9, "off", _dt(8))
+    conn.commit()
+
+    assert get_current_state_since(conn, "binary_sensor.x") == KnownState(state="off", at_local=_dt(7))
+
+
+@pytest.mark.parametrize("latest", ["unavailable", "unknown"])
+def test_state_since_is_none_while_in_a_gap(conn, latest):
+    _add_entity(conn, 9, "binary_sensor.x")
+    _add_state(conn, 9, "on", _dt(8))
+    _add_state(conn, 9, latest, _dt(9))
+    conn.commit()
+
+    assert get_current_state_since(conn, "binary_sensor.x") is None
+
+
+def test_state_since_unknown_entity_or_no_rows_is_none(conn):
+    _add_entity(conn, 9, "binary_sensor.x")
+    conn.commit()
+
+    assert get_current_state_since(conn, "binary_sensor.x") is None
+    assert get_current_state_since(conn, "binary_sensor.missing") is None
