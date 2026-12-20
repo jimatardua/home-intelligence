@@ -127,7 +127,8 @@ an unsupported Debian 12 Supervised install; the advisory behind the
 ### Other things the survey turned up
 
 - `nxserver.service` (NoMachine) is a failed systemd unit on domus;
-  Supervisor raises it as an issue. Unrelated to the upgrade.
+  Supervisor raises it as an issue. Unrelated to the upgrade. *(Resolved
+  2026-12-20: NoMachine removed; see below.)*
 - `automation.upload_eve_weather_readings_to_weather_underground` is
   `unavailable`: an orphan from when WU and PWSWeather were merged into one
   automation. Harmless.
@@ -314,6 +315,13 @@ Supervisor's add-on commands, not `docker`, per hardware.md.
   containerd) and rebooted it at 15:07, between steps 3 and 4. HA came back
   cleanly. Since that boot `nxserver.service` (NoMachine) fails at start
   (exit 127), which Supervisor reports as a `systemd_unit_failed` issue.
+  **Resolved 2026-12-20 by removing NoMachine:** its whole `/usr/NX` had
+  been deleted (cause unknown), it was last used 2026-05-23, and domus
+  boots headless. The package was purged; the orphans its missing
+  uninstaller would have removed (the unit file, `/etc/NX`, `/var/NX`)
+  were moved to `/root/nomachine-leftovers-20261220/`; the `nx` user was
+  deleted and the Supervisor issue dismissed. The infrastructure repo's
+  failed-units ignore for it was dropped (jimatardua/infrastructure#318).
 - **Blinds:** intermittent misses seen after step 3 come from the NeoSmart
   hub/RF side, not the upgrade: with debug logging on, one press sent a
   single group command, the hub returned 200 and all four office blinds moved.

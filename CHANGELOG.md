@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.72] - 2026-12-20
+- Sensus water: the meter odometer is converted from ft³ (SLC's `latestReadUsage` unit, whatever `usageUnit` says) so it reads real CCF; old wrong-unit recorder history cleared on domus. HA's Energy Dashboard set up with RMP electricity, gas ($1.04/CCF), water and the Wall Connector. NoMachine removed from domus (its failed unit is gone). The GFiber spotlight-blocking item is dropped as not achievable.
+
 ## [1.0.71] - 2026-12-15
 - hardware.md: the Tesla Wall Connector can hang in "negotiating" after a power outage (seen 2026-12-15); how to recognise it from `/vitals` and the breaker-cycle fix.
 

@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 import zoneinfo
 
 from custom_components.sensus_analytics.sensor import (
+    MeterOdometerSensor,
     SensusAnalyticsLastReadSensor,
     UsageConversionMixin,
     _current_hour_entry,
@@ -251,3 +252,51 @@ def test_last_read_none_when_latest_read_time_is_zero_or_absent():
 
 def test_last_read_none_for_non_numeric_latest_read_time():
     assert _last_read_sensor({"latestReadTime": "not-a-number"}).native_value is None
+
+
+def test_get_usage_unit_uses_explicit_fallback_when_config_unexpected():
+    mixin = _MixinUnderTest(_FakeCoordinator({"usageUnit": "CCF"}, {"unit_type": "something-else"}))
+    assert mixin._get_usage_unit(fallback_unit="ft³") == "ft³"
+
+
+def test_get_usage_unit_configured_unit_wins_over_explicit_fallback():
+    mixin = _MixinUnderTest(_FakeCoordinator({"usageUnit": "CCF"}, {"unit_type": "CCF"}))
+    assert mixin._get_usage_unit(fallback_unit="ft³") == "CCF"
+
+
+# --- MeterOdometerSensor ----------------------------------------------------
+# SLC's latestReadUsage is cubic feet while usageUnit says CCF. Real values:
+# the SLC bill read the meter at 78 CCF on 2026-12-08; the raw odometer was
+# 7,986.77 on 12/11 and 8,379.91 on 12/20.
+
+
+def _odometer(data: dict, unit_type: str) -> MeterOdometerSensor:
+    return MeterOdometerSensor(_FakeCoordinator(data, {"unit_type": unit_type}), _FakeEntry())
+
+
+def test_odometer_converts_cubic_feet_to_ccf_even_though_api_says_ccf():
+    sensor = _odometer({"usageUnit": "CCF", "latestReadUsage": 7986.77}, "CCF")
+    assert sensor.native_value == 79.87  # 3 days after the bill's 78 CCF read
+    assert sensor.native_unit_of_measurement == "CCF"
+
+
+def test_odometer_converts_cubic_feet_to_gallons():
+    sensor = _odometer({"usageUnit": "CCF", "latestReadUsage": 100}, "gal")
+    assert sensor.native_value == round(100 * 7.48052)
+    assert sensor.native_unit_of_measurement == "gal"
+
+
+def test_odometer_unexpected_config_reports_raw_cubic_feet_labelled_as_such():
+    sensor = _odometer({"usageUnit": "CCF", "latestReadUsage": 8379.91}, "something-else")
+    assert sensor.native_value == 8379.91
+    assert sensor.native_unit_of_measurement == "ft³"
+
+
+def test_odometer_missing_reading_is_none():
+    assert _odometer({"usageUnit": "CCF"}, "CCF").native_value is None
+
+
+def test_other_usage_sensors_still_follow_api_usage_unit():
+    """Only the odometer is pinned to cubic feet; usageUnit still drives the rest."""
+    mixin = _MixinUnderTest(_FakeCoordinator({"usageUnit": "CCF"}, {"unit_type": "CCF"}))
+    assert mixin._convert_usage(5.04) == 5.04

@@ -258,9 +258,10 @@ Not scheduled; picked up when convenient.
     Smart Life User Code (HA's saved login is the Tuya account). Record
     each device in hardware.md.
   - Don't block these two from the internet. Alexa depends on Tuya's cloud.
-- **Optional: block the rear spotlights' internet access** on the GFiber
-  router, so a firmware update can't break local control. The cost is losing
-  Tuya-app and direct-Alexa control of them; HA doesn't need either.
+- ~~Optional: block the rear spotlights' internet access~~ — **not
+  achievable (2026-12-20):** the spotlights are behind the GFiber router,
+  not the pfSense firewall, and the GFiber router doesn't offer per-device
+  outbound firewall rules.
 - **Optional: route Alexa through HA** instead of brand skills, so app and
   network choices stop mattering to Alexa. Check what
   `alexa_smart_home_bridge/` already covers first.

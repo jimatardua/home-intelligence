@@ -55,9 +55,10 @@ electricity 48 h / 72 h, water 8 h / 24 h, gas 20 min / 60 min.
   archive itself (not an import bug). So a day counts as "posted" at 20 h,
   and the headline says "22 of 24 h reported". Totals include only
   reported hours (same convention as `energy_report/billing.py`).
-- **The Sensus "meter odometer" is in ft³, not CCF.** The SLC bill read the
-  meter at 78 CCF on 12/8; the sensor read 7,986.77 "CCF" on 12/11. The page
-  doesn't use it (backlog).
+- **The Sensus "meter odometer" was in ft³, not CCF** (the SLC bill read the
+  meter at 78 CCF on 12/8; the sensor read 7,986.77 "CCF" on 12/11). Fixed
+  2026-12-20; it now reads real CCF (83.8 that day). The page doesn't use
+  it.
 
 ## Costs
 
@@ -83,6 +84,26 @@ electricity 48 h / 72 h, water 8 h / 24 h, gas 20 min / 60 min.
     reproduces the bill's $290.82 exactly.
   - The portal's Services page lists different container fees ($24.09 and
     $8.49) from the ones billed ($26.26 and $8.69); the bill is used.
+
+## HA's own Energy Dashboard (set up 2026-12-20)
+
+Separate from this page: HA's built-in Energy Dashboard (sidebar →
+Energy) is configured on domus with all three utilities, so they also
+show up in HA itself and the Companion app.
+
+| Energy setting | Statistic | Cost |
+|---|---|---|
+| Grid consumption | `rocky_mountain_power:energy_consumption` (kWh, hourly, lags 1–2 days) | none: Schedule 1 is tiered, which a flat or entity price can't model; this page has the real figure |
+| Gas | `sensor.gas_meter_total` (CCF) | $1.04/CCF fixed, from `gas_tariff.py` with taxes; HA makes `sensor.gas_meter_total_cost`. Excludes the $6.75/month basic fee |
+| Water | `sensor.sensus_analytics_meter_odometer` (CCF, since the 2026-12-20 unit fix) | none: SLC's tiers and fixed fees don't fit a flat price; see `sensor.sensus_analytics_billing_cost` |
+| Individual device | `sensor.tesla_wall_connector_energy` ("Wall Connector (both cars)") | — |
+
+It was written straight to `.storage/energy` with HA stopped (built from HA
+2026.12.2's own `ENERGY_SOURCE_SCHEMA`), not through the UI; editing it in
+Settings → Dashboards → Energy works normally from here on. When the gas
+tariff changes, update the gas price there too (backlog: re-derive tariffs
+from new bills). Statistics before each source's start (gas 2026-12-11,
+water 2026-12-20) don't exist, so the graphs begin there.
 
 ## File layout
 
