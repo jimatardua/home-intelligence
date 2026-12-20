@@ -21,11 +21,14 @@ from cars_dashboard.render import (
     data_dict,
     fmt_when,
     gas_note,
+    car_dict,
     gas_rows,
+    limit_line,
     location_text,
     period_dict,
     render_data_json,
     render_html,
+    SCRIPT,
     tires_line,
     wall_dict,
 )
@@ -174,6 +177,30 @@ def test_closed_line(recorder):
 def test_tires_line(recorder, status, remaining, text, level):
     s = read_car_status(recorder.conn, JIM, NOW, CarRotationStatus("Jim's Tesla", status, miles_remaining=remaining))
     assert tires_line(s, log_error=False) == {"text": text, "level": level}
+
+
+
+@pytest.mark.parametrize("limit,expected", [
+    (50.0, {"text": "Charge limit 50%, below the usual 80%", "level": "warn"}),  # Irina's, 2026-12-15 to 12-18
+    (69.0, {"text": "Charge limit 69%, below the usual 80%", "level": "warn"}),
+    (70.0, None),
+    (80.0, None),
+    (100.0, None),  # a road trip is not a problem
+    (None, None),  # no reading yet
+])
+def test_limit_line(recorder, limit, expected):
+    s = replace(read_car_status(recorder.conn, IRINA, NOW, None), charge_limit_pct=limit)
+    assert limit_line(s) == expected
+
+
+def test_car_dict_carries_the_limit_warning(recorder):
+    s = read_car_status(recorder.conn, IRINA, NOW, None)
+    assert car_dict(replace(s, charge_limit_pct=50.0), NOW, log_error=False)["limit_warning"]["level"] == "warn"
+    assert car_dict(replace(s, charge_limit_pct=80.0), NOW, log_error=False)["limit_warning"] is None
+
+
+def test_page_script_renders_the_limit_warning_line():
+    assert "c.limit_warning ? line(c.limit_warning)" in SCRIPT
 
 
 def _wall(**kw):

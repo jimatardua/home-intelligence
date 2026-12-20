@@ -182,7 +182,10 @@ Automations
 
 - Window notifications
 - HVAC recommendations
-- EV charging reminders
+- ~~EV charging reminders~~ — built 2026-12-20 as two alerts: a plugged-in
+  car that isn't charging, and a charge limit set low (also on the Cars
+  page). Plug-in and on-peak reminders deliberately left out. See
+  `docs/ev-charging-alerts.md`.
 - Shade scheduling
 
 Goal:

@@ -193,6 +193,14 @@ Deploy `site_shared`, `energy_report`, `tire_rotation` and
 `site_shared.nav.PAGES` puts the link on every page, so deploy the page
 before (or with) `site_shared`.
 
+## Low charge-limit warning
+
+A car's card shows a red "Charge limit N%, below the usual 80%" line while
+its limit is under `LOW_CHARGE_LIMIT_PCT` (70) in `render.py`. It uses the
+last real Fleet reading, so it survives dropouts. The matching phone
+notification and the "car not charging" alert are HA automations: see
+[ev-charging-alerts.md](ev-charging-alerts.md).
+
 ## Known limits
 
 - Odometer history begins 2026-12-11. Miles, cost per mile and efficiency

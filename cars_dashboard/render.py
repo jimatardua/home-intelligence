@@ -39,6 +39,12 @@ LEVEL_MUTED = "muted"
 # against a full charge makes a meaningless number.
 COST_PER_MILE_MIN_MILES = 100.0
 
+# A charge limit below this gets a warning line on the car's card. The cars
+# normally sit at 80%; Irina's was found at 50% (2026-12-15 to 12-18) only
+# after it mattered. Keep in step with ha_config's EV_LOW_LIMIT_PCT, which
+# drives the matching phone notification (a test checks).
+LOW_CHARGE_LIMIT_PCT = 70
+
 # Battery health compares the median of the first and last this-many days.
 HEALTH_SMOOTH_DAYS = 7
 
@@ -136,6 +142,13 @@ def tires_line(s: CarStatus, log_error: bool) -> dict:
     return {"text": f"Tires: {fmt_miles(remaining)} to next rotation", "level": level}
 
 
+def limit_line(s: CarStatus) -> dict | None:
+    """A warning when the charge limit is set unusually low; None otherwise (or with no reading)."""
+    if s.charge_limit_pct is None or s.charge_limit_pct >= LOW_CHARGE_LIMIT_PCT:
+        return None
+    return {"text": f"Charge limit {s.charge_limit_pct:.0f}%, below the usual 80%", "level": LEVEL_WARN}
+
+
 def car_dict(s: CarStatus, now: datetime, log_error: bool) -> dict:
     return {
         "key": s.car.key,
@@ -146,6 +159,7 @@ def car_dict(s: CarStatus, now: datetime, log_error: bool) -> dict:
         "range": None if s.range_mi is None else f"{fmt_miles(s.range_mi)} range",
         "limit": None if s.charge_limit_pct is None else f"limit {s.charge_limit_pct:.0f}%",
         "limit_pct": s.charge_limit_pct,
+        "limit_warning": limit_line(s),
         "charging": charging_text(s),
         "charging_now": s.charging in CHARGING_NOW,
         "location": location_text(s.location),
@@ -499,6 +513,7 @@ function carCard(c, series) {
     <div class="battery-row"><span class="big">${esc(c.battery)}</span><span class="note">${extra}</span></div>
     <div class="bar"><div class="fill" style="width:${pct}%;background:var(${s.var})"></div>${limit}</div>
     <div class="lines">
+      ${c.limit_warning ? line(c.limit_warning) : ''}
       <div class="${c.charging_now ? 'ok' : 'muted'}">${esc(c.charging)}</div>
       <div class="muted">${esc(c.location)}${c.odometer ? ' \\u00b7 ' + esc(c.odometer) : ''}</div>
       ${line(c.closed)}
