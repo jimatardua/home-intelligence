@@ -388,6 +388,35 @@ def get_last_known_state(
     return KnownState(state=row[0], at_local=_to_local(row[1]))
 
 
+def get_current_state_since(conn: sqlite3.Connection, entity_id: str) -> KnownState | None:
+    """The entity's current state and when it took that state, i.e. HA's
+    `last_changed`: the start of the unbroken run of rows holding it. Rows
+    that only changed attributes don't restart the run; a gap row does.
+
+    None when the entity has no recorded state or its latest state is a
+    gap marker -- same convention as get_latest_state().
+    """
+    metadata_id = _metadata_id(conn, entity_id)
+    if metadata_id is None:
+        return None
+    latest = conn.execute(
+        "SELECT state FROM states WHERE metadata_id = ? ORDER BY last_updated_ts DESC LIMIT 1",
+        (metadata_id,),
+    ).fetchone()
+    if latest is None or latest[0].lower() in _GAP_STATES:
+        return None
+    state = latest[0]
+    previous = conn.execute(
+        "SELECT MAX(last_updated_ts) FROM states WHERE metadata_id = ? AND state != ?",
+        (metadata_id, state),
+    ).fetchone()[0]
+    since = conn.execute(
+        "SELECT MIN(last_updated_ts) FROM states WHERE metadata_id = ? AND state = ? AND last_updated_ts > ?",
+        (metadata_id, state, float("-inf") if previous is None else previous),
+    ).fetchone()[0]
+    return KnownState(state=state, at_local=_to_local(since))
+
+
 def has_real_state_at(conn: sqlite3.Connection, entity_id: str, at: datetime) -> bool:
     """Whether the entity's state as of `at` was a real value, not a gap
     marker ("unknown", "unavailable", ...) and not missing altogether.

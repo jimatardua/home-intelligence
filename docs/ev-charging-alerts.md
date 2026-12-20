@@ -26,6 +26,15 @@ The Cars page also shows a warning line on a car's card while its limit is below
 70% (`cars_dashboard/render.py` `LOW_CHARGE_LIMIT_PCT`; it uses the last *real*
 reading, so it stays up through Fleet dropouts).
 
+The home dashboard (`/dashboard/`) shows both alerts in its bottom strip,
+left of the battery readings, after the same 20- and 30-minute holds as the
+notifications: "Jim's Tesla plugged in but not charging" (or "Wall Connector
+stuck negotiating: cycle its breaker") in red, "Irina's Tesla charge limit 50%
+(usually 80%)" in amber. It reads the three sensors from the recorder
+(`home_dashboard/ev_alerts.py`; the car comes from the stalled sensor's `car`
+attribute) and decides nothing itself. See docs/home-dashboard.md, "EV
+charging alerts in the strip".
+
 ### What counts as "not charging"
 
 Both cars charge only from the one Wall Connector. Its local API (polled every
@@ -64,8 +73,9 @@ charging state isn't "disconnected". If both or neither say so, no car is named.
 |---|---|
 | `ha_config/custom_templates/ev_charging.jinja` | all the logic, as Jinja macros (HA custom templates) |
 | `ha_config/packages/ev_charging.yaml` | the three template binary sensors and two automations that use it |
-| `ha_config/tests/test_ev_charging.py` | 40 tests, rendered with HA's own template engine; the Dec 19 stall and Irina's 50% limit are cases |
+| `ha_config/tests/test_ev_charging.py` | 41 tests, rendered with HA's own template engine; the Dec 19 stall and Irina's 50% limit are cases |
 | `ha_config/deploy.sh` | syncs both folders to domus and runs `ha core check` |
+| `home_dashboard/ev_alerts.py` | the dashboard strip's reader and wording (tests: `home_dashboard/tests/test_ev_alerts.py`) |
 
 HA loads `packages/` because `configuration.yaml` on domus has
 `homeassistant: packages: !include_dir_named packages` (added 2026-12-20).

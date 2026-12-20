@@ -121,6 +121,7 @@ class DashboardContext:
     batteries: list[BatteryStatus] = field(default_factory=list)  # bottom strip, in display order
     tire_alert: tuple[str, str] | None = None  # (severity, text): log problems only, from tire_rotation
     tire_buttons: list[dict] = field(default_factory=list)  # one per car due, from tire_rotation.tire_buttons
+    ev_alerts: list[tuple[str, str]] = field(default_factory=list)  # (severity, text), from ev_alerts.get_ev_alerts
 
 
 # HA's fixed weather-condition enum (homeassistant.components.weather.const)
@@ -230,6 +231,7 @@ def _data_dict(ctx: DashboardContext) -> dict:
         "battery_alert": _alert_dict(battery_alert_message(ctx.batteries)),
         "tire_alert": _alert_dict(ctx.tire_alert),
         "tire_buttons": ctx.tire_buttons,
+        "ev_alerts": [_alert_dict(a) for a in ctx.ev_alerts],
         "carport_temp_f": ctx.carport_temp_f,
         "indoor_temp_f": ctx.indoor_temp_f,
         "indoor_humidity_pct": ctx.indoor_humidity_pct,
@@ -362,6 +364,8 @@ body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .tire-btn.armed{{box-shadow:0 0 0 3px var(--text)}}
 .tire-msg.{SEVERITY_CAUTION}{{color:var(--caution)}}
 .tire-msg.{SEVERITY_WARN}{{color:var(--warn)}}
+.ev-msg.{SEVERITY_CAUTION}{{color:var(--caution)}}
+.ev-msg.{SEVERITY_WARN}{{color:var(--warn)}}
 .battery-item{{display:flex;align-items:center;white-space:nowrap;margin-left:min(2.6vw,22px)}}
 .battery-glyph{{position:relative;box-sizing:border-box;width:1.7em;height:.85em;margin:0 .45em;padding:1px;border:1.5px solid currentColor;border-radius:3px}}
 .battery-glyph::after{{content:"";position:absolute;right:-4px;top:25%;width:2px;height:50%;background:currentColor;border-radius:0 1px 1px 0}}
@@ -542,9 +546,10 @@ function drawSparkline(history) {{
 }}
 
 // Bottom strip, left to right: the tire-rotation buttons (one per car
-// that's due), any messages (battery low/silent; tire log problems), then
-// one labeled battery per sensor. Every status, severity, label and
-// message is decided server-side (site_shared/battery.py,
+// that's due), any messages (EV charging stalled or charge limit low;
+// battery low/silent; tire log problems), then one labeled battery per
+// sensor. Every status, severity, label and message is decided server-side
+// (home_dashboard/ev_alerts.py, site_shared/battery.py,
 // tire_rotation/rotations.py); this only draws them, plus the buttons'
 // two-tap confirm.
 //
@@ -624,8 +629,8 @@ function tireButtonElement(b) {{
   return btn;
 }}
 
-function renderStrip(batteries, batteryAlert, tireAlert, tireButtons) {{
-  lastStrip = [batteries, batteryAlert, tireAlert, tireButtons];
+function renderStrip(batteries, batteryAlert, tireAlert, tireButtons, evAlerts) {{
+  lastStrip = [batteries, batteryAlert, tireAlert, tireButtons, evAlerts];
   const strip = document.getElementById('battery-strip');
   strip.innerHTML = '';
   const msgs = document.createElement('div');
@@ -637,7 +642,9 @@ function renderStrip(batteries, batteryAlert, tireAlert, tireButtons) {{
   (tireButtons || []).forEach(b => {{
     if (!tireLogged[b.car]) msgs.appendChild(tireButtonElement(b));
   }});
-  [['battery-msg', batteryAlert], ['tire-msg', tireAlert]].forEach(([cls, alert]) => {{
+  const alerts = (evAlerts || []).map(a => ['ev-msg', a]);
+  alerts.push(['battery-msg', batteryAlert], ['tire-msg', tireAlert]);
+  alerts.forEach(([cls, alert]) => {{
     if (!alert) return;
     const msg = document.createElement('div');
     msg.className = cls + ' ' + alert.severity;
@@ -668,7 +675,7 @@ function applyData(d) {{
   document.getElementById('outdoor-temp').textContent = d.outdoor_temp_f != null ? Math.round(d.outdoor_temp_f) + '°' : '--';
   document.getElementById('outdoor-condition').textContent = d.condition || '';
   document.getElementById('carport-temp').textContent = d.carport_temp_f != null ? 'Carport ' + Math.round(d.carport_temp_f) + '°' : '';
-  renderStrip(d.batteries, d.battery_alert, d.tire_alert, d.tire_buttons);
+  renderStrip(d.batteries, d.battery_alert, d.tire_alert, d.tire_buttons, d.ev_alerts);
 
   const currentPeriod = d.forecast && d.forecast[0];
   document.getElementById('rain-chance').textContent = currentPeriod ? currentPeriod.precip_probability_pct + '%' : '--';

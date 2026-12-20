@@ -15,6 +15,10 @@ template:
         attributes:
           reason: >-
             {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim }}
+          # The plugged-in car's key (e.g. jim_s_tesla), or '' when Fleet
+          # can't say; read by the home dashboard's bottom strip.
+          car: >-
+            {% from 'ev_charging.jinja' import ev_plugged_car %}{{ ev_plugged_car() | trim }}
       - name: "Jim's Tesla charge limit low"
         unique_id: jim_s_tesla_charge_limit_low
         device_class: problem

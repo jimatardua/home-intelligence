@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.74] - 2026-12-20
+- Home dashboard: the EV charging alerts (car not charging, charge limit set low) now show in the bottom strip, after the same 20/30-minute holds as the phone notifications. New `home_dashboard/ev_alerts.py` and `energy_report.ha_recorder.get_current_state_since`; the HA stalled sensor gained a `car` attribute.
+
 ## [1.0.73] - 2026-12-20
 - EV charging alerts: an HA notification when a plugged-in car isn't charging (20 min; Wall Connector stuck, car under its limit, or no energy at all) and when a car's charge limit is set below 70% (30 min), plus a matching warning on the Cars page. New `ha_config/` (HA package + custom Jinja templates, tests on HA's own template engine, deploy script); domus now loads `packages/`.
 

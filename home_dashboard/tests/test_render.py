@@ -284,7 +284,35 @@ def test_html_has_tire_buttons_with_both_colors_and_a_two_tap_post():
     assert f".tire-msg.{SEVERITY_WARN}" in html
     assert "Tap again to log" in html
     assert "'/control/api/tire-rotation/' + encodeURIComponent(b.car), {{method: 'POST'}}".replace("{{", "{").replace("}}", "}") in html
-    assert "renderStrip(d.batteries, d.battery_alert, d.tire_alert, d.tire_buttons)" in html
+    assert "renderStrip(d.batteries, d.battery_alert, d.tire_alert, d.tire_buttons, d.ev_alerts)" in html
+
+
+def test_data_json_ev_alerts_are_empty_by_default():
+    assert json.loads(render_data_json(_minimal_context()))["ev_alerts"] == []
+
+
+def test_data_json_carries_ev_alerts_in_order():
+    ctx = replace(
+        _minimal_context(),
+        ev_alerts=[
+            (SEVERITY_WARN, "Jim's Tesla plugged in but not charging"),
+            (SEVERITY_CAUTION, "Irina's Tesla charge limit 50% (usually 80%)"),
+        ],
+    )
+
+    assert json.loads(render_data_json(ctx))["ev_alerts"] == [
+        {"severity": SEVERITY_WARN, "text": "Jim's Tesla plugged in but not charging"},
+        {"severity": SEVERITY_CAUTION, "text": "Irina's Tesla charge limit 50% (usually 80%)"},
+    ]
+
+
+def test_html_styles_ev_alerts_in_both_colors_before_the_other_messages():
+    html = render_html(_minimal_context())
+
+    assert f".ev-msg.{SEVERITY_WARN}{{color:var(--warn)}}" in html
+    assert f".ev-msg.{SEVERITY_CAUTION}{{color:var(--caution)}}" in html
+    assert "(evAlerts || []).map(a => ['ev-msg', a])" in html
+    assert html.index("['ev-msg', a]") < html.index("['battery-msg', batteryAlert]")
 
 
 def test_html_has_the_battery_strip_and_styles_for_both_alert_states():
