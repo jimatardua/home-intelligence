@@ -7,7 +7,7 @@ in the root `VERSION` file (this project has no single package manifest, so
 per-integration update tracking).
 
 ## [1.0.75] - 2026-12-23
-- EV alerts: no more false "plugged in but not charging" for a car that was already full when plugged in. The stalled sensor remembers that the car said "complete" (`session_full`) until it's unplugged, so Fleet going "unknown" overnight no longer alerts.
+- EV alerts: no more false "plugged in but not charging" for a car that was already full when plugged in. New `binary_sensor.ev_session_full` remembers, across HA restarts too, that the car said "complete" until it's unplugged, so Fleet going "unknown" overnight no longer alerts.
 
 ## [1.0.74] - 2026-12-20
 - Home dashboard: the EV charging alerts (car not charging, charge limit set low) now show in the bottom strip, after the same 20/30-minute holds as the phone notifications. New `home_dashboard/ev_alerts.py` and `energy_report.ha_recorder.get_current_state_since`; the HA stalled sensor gained a `car` attribute.

@@ -5,24 +5,40 @@
 # phone with the HA Companion app.
 
 template:
+  # On once the plugged-in car has said "complete", until it's unplugged.
+  # Trigger-based because HA restores those after a restart; a plain template
+  # sensor would forget while the car sleeps and Fleet reads "unknown".
+  - triggers:
+      - trigger: homeassistant
+        event: start  # catches an unplug while HA was down
+      - trigger: state
+        entity_id:
+          - binary_sensor.tesla_wall_connector_vehicle_connected
+          - binary_sensor.jim_s_tesla_charge_cable
+          - binary_sensor.irina_s_tesla_charge_cable
+          - sensor.jim_s_tesla_charging
+          - sensor.irina_s_tesla_charging
+        to: ~  # any state change, not attribute changes
+    binary_sensor:
+      - name: "EV session full"
+        unique_id: ev_session_full
+        icon: mdi:battery-check
+        state: >-
+          {% from 'ev_charging.jinja' import ev_session_full %}{{ ev_session_full(this.state) | trim }}
   - binary_sensor:
       - name: "EV charging stalled"
         unique_id: ev_charging_stalled
         device_class: problem
         icon: mdi:ev-plug-type2
         state: >-
-          {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason(this.attributes.get('session_full') | string | lower == 'true') | trim != '' }}
+          {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim != '' }}
         attributes:
           reason: >-
-            {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason(this.attributes.get('session_full') | string | lower == 'true') | trim }}
+            {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim }}
           # The plugged-in car's key (e.g. jim_s_tesla), or '' when Fleet
           # can't say; read by the home dashboard's bottom strip.
           car: >-
             {% from 'ev_charging.jinja' import ev_plugged_car %}{{ ev_plugged_car() | trim }}
-          # True once the car has said "complete" since it was plugged in;
-          # remembered through Fleet dropouts. Lost on an HA restart.
-          session_full: >-
-            {% from 'ev_charging.jinja' import ev_session_full %}{{ ev_session_full(this.attributes.get('session_full')) | trim }}
       - name: "Jim's Tesla charge limit low"
         unique_id: jim_s_tesla_charge_limit_low
         device_class: problem

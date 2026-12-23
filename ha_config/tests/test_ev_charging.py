@@ -21,10 +21,15 @@ import asyncio
 from datetime import datetime
 from pathlib import Path
 import re
+import shutil
 from unittest.mock import patch
 
+from homeassistant import loader
+from homeassistant.bootstrap import async_load_base_functionality
+from homeassistant.config_entries import ConfigEntries
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template, async_load_custom_templates
+from homeassistant.setup import async_setup_component
 import homeassistant.util.dt as dt_util
 from homeassistant.util.yaml import load_yaml
 import pytest
@@ -189,46 +194,84 @@ SESSION_FULL = "{% from 'ev_charging.jinja' import ev_session_full %}{{ ev_sessi
 WED_0130 = (2026, 12, 23, 1, 30)
 
 
-def session_full(states: dict[str, str], previous) -> str:
-    return render(SESSION_FULL, states, variables={"previous": previous})
+FULL = "binary_sensor.ev_session_full"
+STALLED = "binary_sensor.ev_charging_stalled"
+JIM_AWAY = car("jim_s_tesla", cable="off", charging="disconnected", level="71")
+IRINA_FULL = {**wall(), **JIM_AWAY, **car("irina_s_tesla", charging="complete", level="80")}
+IRINA_DROPOUT = {**wall(), **JIM_AWAY, **car("irina_s_tesla", cable="unknown", charging="complete", limit="unknown")}
+IRINA_ASLEEP = {**wall(), **JIM_AWAY, **fleet_unknown("irina_s_tesla")}
+UNPLUGGED = {**IRINA_ASLEEP, **wall(status="not_connected", connected="off")}
 
 
-def test_real_23_dec_full_car_then_fleet_unknown_is_not_a_stall():
+def run_package(tmp_path, steps: list[dict[str, str]]) -> list[tuple[str, str]]:
+    """Start a real HA with the package's template sensors, and return
+    (session full, stalled) after startup on steps[0] and after each later
+    step. Calling it again with the same tmp_path is an HA restart: HA reloads
+    what it saved on stopping."""
+    shutil.copytree(HA_CONFIG / "custom_templates", tmp_path / "custom_templates", dirs_exist_ok=True)
+
+    async def _run() -> list[tuple[str, str]]:
+        hass = HomeAssistant(str(tmp_path))
+        hass.config_entries = ConfigEntries(hass, {})
+        loader.async_setup(hass)
+        await hass.config.async_set_time_zone(TZ)
+        fixed = datetime(*WED_0130, tzinfo=dt_util.get_default_time_zone())
+        try:
+            await async_load_base_functionality(hass)
+            for entity_id, state in steps[0].items():
+                hass.states.async_set(entity_id, state)
+            with patch("homeassistant.util.dt.now", return_value=fixed):
+                assert await async_setup_component(hass, "template", {"template": package()["template"]})
+                await hass.async_start()
+                seen = []
+                for step in steps:
+                    for entity_id, state in step.items():
+                        hass.states.async_set(entity_id, state)
+                    await hass.async_block_till_done()
+                    seen.append((hass.states.get(FULL).state, hass.states.get(STALLED).state))
+                return seen
+        finally:
+            await hass.async_stop(force=True)
+
+    return asyncio.run(_run())
+
+
+def test_real_23_dec_full_car_then_fleet_unknown_is_not_a_stall(tmp_path):
     """Irina's car, plugged in full at 20:04 on Dec 22: Fleet said "complete",
-    then its cable went "unknown" at 01:30 and the alert fired. Replays the
-    package's own templates, carrying the attribute as HA does."""
-    stalled = {s["unique_id"]: s for s in package()["template"][0]["binary_sensor"]}["ev_charging_stalled"]
-    jim_away = car("jim_s_tesla", cable="off", charging="disconnected", level="71")
-    known = {**wall(), **jim_away, **car("irina_s_tesla", charging="complete", level="80")}
-    dropout = {**wall(), **jim_away, **car("irina_s_tesla", cable="unknown", charging="complete", limit="unknown")}
-    asleep = {**wall(), **jim_away, **fleet_unknown("irina_s_tesla")}
-    attrs: dict = {}
-    for states in (known, dropout, asleep):
-        this = {"this": {"attributes": attrs}}
-        assert render(stalled["state"], states, WED_0130, this) == "False"
-        assert render(stalled["attributes"]["reason"], states, WED_0130, this) == ""
-        attrs = {"session_full": render(stalled["attributes"]["session_full"], states, WED_0130, this)}
-        assert attrs == {"session_full": "true"}
-    # Never having heard "complete", the same silence still alerts.
-    assert render(stalled["state"], asleep, WED_0130, {"this": {"attributes": {}}}) == "True"
+    then its cable went "unknown" at 01:30 and the alert fired."""
+    assert run_package(tmp_path, [IRINA_FULL, IRINA_DROPOUT, IRINA_ASLEEP]) == [("on", "off")] * 3
+
+
+def test_full_car_is_remembered_across_an_ha_restart(tmp_path):
+    # 2026-12-23 06:49: HA restarted while the full car slept, and the alert came back.
+    assert run_package(tmp_path, [IRINA_FULL]) == [("on", "off")]
+    assert run_package(tmp_path, [IRINA_ASLEEP]) == [("on", "off")]
+
+
+def test_silence_without_ever_hearing_complete_still_alerts(tmp_path):
+    assert run_package(tmp_path, [IRINA_ASLEEP]) == [("off", "on")]
+
+
+def test_unplug_forgets_the_full_car(tmp_path):
+    assert run_package(tmp_path, [IRINA_FULL, UNPLUGGED, IRINA_ASLEEP]) == [("on", "off"), ("off", "off"), ("off", "on")]
+
+
+def test_unplug_while_ha_was_down_forgets_the_full_car(tmp_path):
+    assert run_package(tmp_path, [IRINA_FULL]) == [("on", "off")]
+    assert run_package(tmp_path, [UNPLUGGED, IRINA_ASLEEP]) == [("off", "off"), ("off", "on")]
 
 
 def test_session_full_does_not_hide_a_known_shortfall_or_a_stuck_charger():
-    full = REASON.replace("ev_stall_reason()", "ev_stall_reason(true)")
-    assert render(full, stall_19_dec()) == "below_limit"
-    assert render(full, {**stall_19_dec(), **wall(status="negotiating")}) == "charger_negotiating"
-
-
-def test_session_full_resets_on_unplug():
-    states = {**wall(status="not_connected", connected="off"), **car("irina_s_tesla", charging="complete")}
-    assert session_full(states, "true") == "false"
+    full = {FULL: "on"}
+    assert render(REASON, {**stall_19_dec(), **full}) == "below_limit"
+    assert render(REASON, {**stall_19_dec(), **wall(status="negotiating"), **full}) == "charger_negotiating"
 
 
 @pytest.mark.parametrize("connected", ["unknown", "unavailable"])
-@pytest.mark.parametrize("previous,expected", [("true", "true"), (True, "true"), ("false", "false"), (False, "false"), (None, "false")])
+@pytest.mark.parametrize("previous,expected", [("on", "true"), ("off", "false"), ("unknown", "false")])
 def test_session_full_survives_wall_connector_dropouts(connected, previous, expected):
     states = {**wall(status=connected, connected=connected), **fleet_unknown("irina_s_tesla")}
-    assert session_full(states, previous) == expected
+    assert render(SESSION_FULL, states, variables={"previous": previous}) == expected
 
 
 # --- ev_plugged_car -----------------------------------------------------------
@@ -306,14 +349,16 @@ def package() -> dict:
     return load_yaml(str(HA_CONFIG / "packages" / "ev_charging.yaml"))
 
 
+def package_sensors() -> list[dict]:
+    return [sensor for block in package()["template"] for sensor in block["binary_sensor"]]
+
+
 def test_package_templates_render_against_the_19_dec_states():
     """Every template in the package's sensors renders, with the expected values."""
-    sensors = {s["unique_id"]: s for s in package()["template"][0]["binary_sensor"]}
+    sensors = {s["unique_id"]: s for s in package_sensors()}
     stalled = sensors["ev_charging_stalled"]
-    fresh = {"this": {"attributes": {}}}  # what HA passes before the sensor's first state
-    assert render(stalled["state"], stall_19_dec(), variables=fresh) == "True"
-    assert render(stalled["attributes"]["reason"], stall_19_dec(), variables=fresh) == "below_limit"
-    assert render(stalled["attributes"]["session_full"], stall_19_dec(), variables=fresh) == "false"
+    assert render(stalled["state"], stall_19_dec()) == "True"
+    assert render(stalled["attributes"]["reason"], stall_19_dec()) == "below_limit"
     # The home dashboard's strip names the car from this attribute.
     assert render(stalled["attributes"]["car"], stall_19_dec()) == "jim_s_tesla"
     irina = sensors["irina_s_tesla_charge_limit_low"]["state"].replace("this.state", "'off'")
