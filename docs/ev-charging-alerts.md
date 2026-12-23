@@ -47,7 +47,7 @@ it is, its battery level and its limit. `ev_stall_reason()` in
 |---|---|
 | `charger_negotiating`, `charger_error` | the Wall Connector reports that status (any time, even in the scheduled pause). "negotiating" is the post-outage hang that needs a breaker cycle ([hardware.md](../hardware.md)) |
 | `below_limit` | a car is connected, the Wall Connector isn't charging, and the plugged-in car's Fleet battery is more than 2 points under its limit and its state isn't "complete" |
-| `never_started` | as above but Fleet can't say which car or its level, and the session's energy is still under 0.05 kWh |
+| `never_started` | as above but Fleet can't say which car or its level, the session's energy is still under 0.05 kWh, and the car hasn't said "complete" since it was plugged in |
 | *(none)* | not connected, charging, the Wall Connector unavailable/unknown, or **Mon–Fri 18:00–22:00** (the cars' scheduled pause) |
 
 The plugged-in car is the one whose Fleet cable sensor is "on" and whose
@@ -58,8 +58,17 @@ charging state isn't "disconnected". If both or neither say so, no car is named.
 - **Fleet unknown + energy already flowed:** if a charge stops partway and Fleet
   isn't reporting, nothing fires. "Finished" and "stopped early" can't be told
   apart without the car's level.
-- **Plugged in already full, with Fleet unknown:** `never_started` fires, a
-  false alarm. The message says so.
+- **Plugged in already full:** once Fleet has said "complete", the stalled
+  sensor's `session_full` attribute remembers it until the car is unplugged, so
+  a sleeping car doesn't alert (it did on 2026-12-23: Irina's car, full at
+  20:04, went "unknown" at 01:30). If Fleet never says "complete", or HA
+  restarts while Fleet is unknown, `never_started` can still be a false alarm.
+  The message says so.
+- **The Tesla app can read a couple of points lower in the cold.** Fleet has
+  both `battery_level` (what we show and compare with the limit) and
+  `usable_battery_level`, which drops when the battery is cold. HA has a sensor
+  for the second, disabled by default. Likely, not confirmed, as the reason for
+  the 2-point gaps seen on 2026-12-23 at 14 °F.
 - **The pause window is fixed** at Mon–Fri 18:00–22:00. If the cars' schedule
   changes, change `EV_PAUSE_START_HOUR` / `EV_PAUSE_END_HOUR`. Holidays are
   treated as weekdays.
@@ -73,7 +82,7 @@ charging state isn't "disconnected". If both or neither say so, no car is named.
 |---|---|
 | `ha_config/custom_templates/ev_charging.jinja` | all the logic, as Jinja macros (HA custom templates) |
 | `ha_config/packages/ev_charging.yaml` | the three template binary sensors and two automations that use it |
-| `ha_config/tests/test_ev_charging.py` | 41 tests, rendered with HA's own template engine; the Dec 19 stall and Irina's 50% limit are cases |
+| `ha_config/tests/test_ev_charging.py` | 54 tests, rendered with HA's own template engine; the Dec 19 stall and Irina's 50% limit are cases |
 | `ha_config/deploy.sh` | syncs both folders to domus and runs `ha core check` |
 | `home_dashboard/ev_alerts.py` | the dashboard strip's reader and wording (tests: `home_dashboard/tests/test_ev_alerts.py`) |
 

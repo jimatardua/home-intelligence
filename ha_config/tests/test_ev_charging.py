@@ -183,6 +183,54 @@ def test_never_started_is_also_paused_by_the_schedule():
     assert render(REASON, states, when=FRI_1900) == ""
 
 
+# --- ev_session_full: a car plugged in already full ------------------------------
+
+SESSION_FULL = "{% from 'ev_charging.jinja' import ev_session_full %}{{ ev_session_full(previous) | trim }}"
+WED_0130 = (2026, 12, 23, 1, 30)
+
+
+def session_full(states: dict[str, str], previous) -> str:
+    return render(SESSION_FULL, states, variables={"previous": previous})
+
+
+def test_real_23_dec_full_car_then_fleet_unknown_is_not_a_stall():
+    """Irina's car, plugged in full at 20:04 on Dec 22: Fleet said "complete",
+    then its cable went "unknown" at 01:30 and the alert fired. Replays the
+    package's own templates, carrying the attribute as HA does."""
+    stalled = {s["unique_id"]: s for s in package()["template"][0]["binary_sensor"]}["ev_charging_stalled"]
+    jim_away = car("jim_s_tesla", cable="off", charging="disconnected", level="71")
+    known = {**wall(), **jim_away, **car("irina_s_tesla", charging="complete", level="80")}
+    dropout = {**wall(), **jim_away, **car("irina_s_tesla", cable="unknown", charging="complete", limit="unknown")}
+    asleep = {**wall(), **jim_away, **fleet_unknown("irina_s_tesla")}
+    attrs: dict = {}
+    for states in (known, dropout, asleep):
+        this = {"this": {"attributes": attrs}}
+        assert render(stalled["state"], states, WED_0130, this) == "False"
+        assert render(stalled["attributes"]["reason"], states, WED_0130, this) == ""
+        attrs = {"session_full": render(stalled["attributes"]["session_full"], states, WED_0130, this)}
+        assert attrs == {"session_full": "true"}
+    # Never having heard "complete", the same silence still alerts.
+    assert render(stalled["state"], asleep, WED_0130, {"this": {"attributes": {}}}) == "True"
+
+
+def test_session_full_does_not_hide_a_known_shortfall_or_a_stuck_charger():
+    full = REASON.replace("ev_stall_reason()", "ev_stall_reason(true)")
+    assert render(full, stall_19_dec()) == "below_limit"
+    assert render(full, {**stall_19_dec(), **wall(status="negotiating")}) == "charger_negotiating"
+
+
+def test_session_full_resets_on_unplug():
+    states = {**wall(status="not_connected", connected="off"), **car("irina_s_tesla", charging="complete")}
+    assert session_full(states, "true") == "false"
+
+
+@pytest.mark.parametrize("connected", ["unknown", "unavailable"])
+@pytest.mark.parametrize("previous,expected", [("true", "true"), (True, "true"), ("false", "false"), (False, "false"), (None, "false")])
+def test_session_full_survives_wall_connector_dropouts(connected, previous, expected):
+    states = {**wall(status=connected, connected=connected), **fleet_unknown("irina_s_tesla")}
+    assert session_full(states, previous) == expected
+
+
 # --- ev_plugged_car -----------------------------------------------------------
 
 
@@ -262,8 +310,10 @@ def test_package_templates_render_against_the_19_dec_states():
     """Every template in the package's sensors renders, with the expected values."""
     sensors = {s["unique_id"]: s for s in package()["template"][0]["binary_sensor"]}
     stalled = sensors["ev_charging_stalled"]
-    assert render(stalled["state"], stall_19_dec()) == "True"
-    assert render(stalled["attributes"]["reason"], stall_19_dec()) == "below_limit"
+    fresh = {"this": {"attributes": {}}}  # what HA passes before the sensor's first state
+    assert render(stalled["state"], stall_19_dec(), variables=fresh) == "True"
+    assert render(stalled["attributes"]["reason"], stall_19_dec(), variables=fresh) == "below_limit"
+    assert render(stalled["attributes"]["session_full"], stall_19_dec(), variables=fresh) == "false"
     # The home dashboard's strip names the car from this attribute.
     assert render(stalled["attributes"]["car"], stall_19_dec()) == "jim_s_tesla"
     irina = sensors["irina_s_tesla_charge_limit_low"]["state"].replace("this.state", "'off'")

@@ -11,14 +11,18 @@ template:
         device_class: problem
         icon: mdi:ev-plug-type2
         state: >-
-          {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim != '' }}
+          {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason(this.attributes.get('session_full') | string | lower == 'true') | trim != '' }}
         attributes:
           reason: >-
-            {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim }}
+            {% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason(this.attributes.get('session_full') | string | lower == 'true') | trim }}
           # The plugged-in car's key (e.g. jim_s_tesla), or '' when Fleet
           # can't say; read by the home dashboard's bottom strip.
           car: >-
             {% from 'ev_charging.jinja' import ev_plugged_car %}{{ ev_plugged_car() | trim }}
+          # True once the car has said "complete" since it was plugged in;
+          # remembered through Fleet dropouts. Lost on an HA restart.
+          session_full: >-
+            {% from 'ev_charging.jinja' import ev_session_full %}{{ ev_session_full(this.attributes.get('session_full')) | trim }}
       - name: "Jim's Tesla charge limit low"
         unique_id: jim_s_tesla_charge_limit_low
         device_class: problem
