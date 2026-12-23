@@ -101,6 +101,13 @@ poll rather than just "yesterday." External statistics imports are
 idempotent per hour (`start` timestamp), so re-importing already-seen hours
 safely overwrites rather than duplicates.
 
+**RMP doesn't fill in missing hours later** (checked 2026-12-23). Most days
+arrive with some hours missing, and a day isn't re-asked for after 3 days, so
+RMP was asked again for 30 old days (Jul 11 – Dec 18; 28 with gaps, 2
+complete). All 30 came back exactly as archived: no hour added, removed or
+changed. A longer lookback or a re-import would gain nothing. The missing
+hours are real use: see docs/utilities-dashboard.md, "Known limits".
+
 ## Raw archive, independent of HA's statistics
 
 Per this project's own principle that historical data should never be

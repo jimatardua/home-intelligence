@@ -8,6 +8,7 @@ per-integration update tracking).
 
 ## [1.0.76] - 2026-12-23
 - Utilities page: the electricity cost now includes RMP's surcharges and taxes, read from the 10/20-11/19/2026 bill and reproducing it to the cent (new `energy_report/bill_charges.py`). It was about 20% under a real bill before.
+- Confirmed that RMP never fills in the hours it leaves unreported (docs/rmp-integration.md).
 
 ## [1.0.75] - 2026-12-23
 - EV alerts: no more false "plugged in but not charging" for a car that was already full when plugged in. New `binary_sensor.ev_session_full` remembers, across HA restarts too, that the car said "complete" until it's unplugged, so Fleet going "unknown" overnight no longer alerts.

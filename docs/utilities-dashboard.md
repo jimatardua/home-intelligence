@@ -145,7 +145,8 @@ Run the tests with any of the page virtualenvs, e.g.
 - **Electricity use and cost read low**, because RMP's unreported hours are
   real use, not zeros. For the 10/20–11/19/2026 bill the meter says 1,054 kWh;
   the reported hours in HA add up to 920–940 (the exact read time isn't on
-  the bill), 11–13% short. Scaling by hours missing gives 1,024–1,054.
+  the bill), 11–13% short. Scaling by hours missing gives 1,024–1,054. RMP
+  doesn't fill them in later (docs/rmp-integration.md).
 - Water's daily totals are by the time readings were *posted*, which lags
   use by hours.
 - The SLC whole-bill figure uses this cycle's water so far with full-cycle
