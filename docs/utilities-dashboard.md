@@ -20,7 +20,7 @@ favicon.
 | Freshness | posted once a day, 1–2 days late | hours late, in ~4 h steps | every 15 s to 2.5 min |
 | Headline | latest posted day (≥ 20 h reported) | yesterday | yesterday (today so far on the collector's first day) |
 | Now | -- | today so far | flowing now (ft³/h over 15 min), today so far |
-| Cost | Schedule 1 standard plan, before tax | water from HA + fixed sewer + whole-bill estimate | Enbridge rate GS, incl. tax |
+| Cost | Schedule 1 standard plan, incl. surcharges and tax | water from HA + fixed sewer + whole-bill estimate | Enbridge rate GS, incl. tax |
 | Health | `binary_sensor.rocky_mountain_power_sync_problem` | `last_read` age | `binary_sensor.gas_collector_problem` |
 
 The freshness dot next to each "as of" time turns amber and then red at:
@@ -63,8 +63,13 @@ electricity 48 h / 72 h, water 8 h / 24 h, gas 20 min / 60 min.
 ## Costs
 
 - **Electricity:** `energy_report.billing.compute_schedule1_cost` on the
-  month's reported hours, with the $12 customer charge prorated by days.
-  Taxes are not included (not yet read from an RMP bill).
+  month's reported hours, with the $12 customer charge prorated by days,
+  then RMP's surcharges and taxes from `energy_report/bill_charges.py`.
+  Those come from the bill for 10/20–11/19/2026 and reproduce its $148.77 to
+  the cent (minus a $0.16 lifeline charge and a $0.50 paperless credit, left
+  out). They matter: Schedule 1 alone gives $119.31 for that bill, so
+  surcharges add about 12% and taxes 11.6% on top. Add a version when a new
+  bill's percentages change.
 - **Gas:** `utilities_dashboard/gas_tariff.py`, from the Enbridge bill for
   11/14–12/09/2026: $10.2488/DTH × 0.090934 DTH/CCF, $6.75/month basic fee
   (prorated), plus 5.6% sales tax and 6% SLC energy tax: about $1.04/CCF.
@@ -137,7 +142,10 @@ Run the tests with any of the page virtualenvs, e.g.
 
 ## Known limits
 
-- Electricity cost excludes taxes; gas includes them. Each card says which.
+- **Electricity use and cost read low**, because RMP's unreported hours are
+  real use, not zeros. For the 10/20–11/19/2026 bill the meter says 1,054 kWh;
+  the reported hours in HA add up to 920–940 (the exact read time isn't on
+  the bill), 11–13% short. Scaling by hours missing gives 1,024–1,054.
 - Water's daily totals are by the time readings were *posted*, which lags
   use by hours.
 - The SLC whole-bill figure uses this cycle's water so far with full-cycle

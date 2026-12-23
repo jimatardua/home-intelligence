@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from energy_report.archive_loader import LOCAL_TZ, HourlyReading
+from energy_report.bill_charges import NoBillChargesError, bill_charges_for_date
 from energy_report.billing import compute_schedule1_cost
 from energy_report.ha_recorder import (
     MODE_REGISTER,
@@ -250,7 +251,8 @@ def _is_on(conn: sqlite3.Connection, entity_id: str) -> bool:
 
 def _electricity_cost(conn: sqlite3.Connection, first: date, last: date) -> float | None:
     """Schedule 1 standard-plan estimate for first..last: energy for the
-    reported hours plus the customer charge prorated by days. Before taxes."""
+    reported hours plus the customer charge prorated by days, with RMP's
+    surcharges and taxes."""""
     start = datetime(first.year, first.month, first.day, tzinfo=LOCAL_TZ)
     end_day = last + timedelta(days=1)
     end = datetime(end_day.year, end_day.month, end_day.day, tzinfo=LOCAL_TZ)
@@ -263,11 +265,12 @@ def _electricity_cost(conn: sqlite3.Connection, first: date, last: date) -> floa
     try:
         [monthly] = compute_schedule1_cost(readings)
         tariff = tariff_for_date(first)
-    except (NoTariffVersionError, ValueError):
+        charges = bill_charges_for_date(first)
+    except (NoTariffVersionError, NoBillChargesError, ValueError):
         return None
     days_in_month = calendar.monthrange(first.year, first.month)[1]
     days = (last - first).days + 1
-    return monthly.energy_cost_dollars + tariff.customer_charge_dollars * days / days_in_month
+    return charges.total_dollars(monthly.energy_cost_dollars, tariff.customer_charge_dollars * days / days_in_month)
 
 
 def electricity_summary(conn: sqlite3.Connection, now: datetime) -> UtilitySummary:
@@ -305,10 +308,10 @@ def electricity_summary(conn: sqlite3.Connection, now: datetime) -> UtilitySumma
         as_of_text=_fmt_as_of(as_of, now),
         problem=problem,
         headline=headline,
-        month=_month_lines(days, last_full_day, today, unit, cost, "Cost est. (before tax)"),
+        month=_month_lines(days, last_full_day, today, unit, cost, "Cost est. (incl. tax)"),
         notes=[
             "Rocky Mountain Power posts usage once a day, 1–2 days late, and leaves some hours unreported.",
-            "Cost: Schedule 1 standard plan, customer charge prorated, taxes not included.",
+            "Cost: Schedule 1 standard plan with surcharges and taxes, customer charge prorated, for the reported hours only.",
         ],
         bars=_bars(days, today, ELECTRICITY_POSTED_MIN_HOURS),
     )
