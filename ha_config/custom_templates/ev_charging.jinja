@@ -49,7 +49,8 @@
   Why a plugged-in car is not charging when it should be, or '' when all is well:
     charger_negotiating / charger_error  the Wall Connector itself is stuck (any time)
     below_limit    the car is known to be under its limit (outside the scheduled pause)
-    never_started  Fleet can't say, but no energy has flowed this session (outside the pause)
+    never_started  Fleet can't say, but no energy has flowed this session (outside the pause),
+                   unless the car already said it was full (binary_sensor.ev_session_full)
   The 20-minute hold is the automation's, not this macro's.
 -#}
 {%- macro ev_stall_reason() -%}
@@ -67,8 +68,23 @@
   {%- if charging == 'complete' -%}
   {%- elif level is not none and limit is not none -%}
     {%- if level < limit - EV_LIMIT_MARGIN_PCT -%}below_limit{%- endif -%}
-  {%- elif session is not none and session < EV_SESSION_STARTED_KWH -%}never_started
+  {%- elif session is not none and session < EV_SESSION_STARTED_KWH and not is_state('binary_sensor.ev_session_full', 'on') -%}never_started
   {%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{#-
+  'true' once the plugged-in car has said "complete" since it was plugged in.
+  `previous` is binary_sensor.ev_session_full's own last state, kept until the
+  Wall Connector says the car is unplugged: a car plugged in full draws
+  nothing, and Fleet goes "unknown" when it sleeps (the 2026-12-23 false alarm).
+-#}
+{%- macro ev_session_full(previous) -%}
+{%- set car = ev_plugged_car() -%}
+{%- if is_state('binary_sensor.tesla_wall_connector_vehicle_connected', 'off') -%}false
+{%- elif is_state('binary_sensor.tesla_wall_connector_vehicle_connected', 'on')
+        and car and is_state('sensor.' ~ car ~ '_charging', 'complete') -%}true
+{%- else -%}{{ 'true' if previous == 'on' else 'false' }}
 {%- endif -%}
 {%- endmacro -%}
 

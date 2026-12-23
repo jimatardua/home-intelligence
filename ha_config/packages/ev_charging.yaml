@@ -5,6 +5,26 @@
 # phone with the HA Companion app.
 
 template:
+  # On once the plugged-in car has said "complete", until it's unplugged.
+  # Trigger-based because HA restores those after a restart; a plain template
+  # sensor would forget while the car sleeps and Fleet reads "unknown".
+  - triggers:
+      - trigger: homeassistant
+        event: start  # catches an unplug while HA was down
+      - trigger: state
+        entity_id:
+          - binary_sensor.tesla_wall_connector_vehicle_connected
+          - binary_sensor.jim_s_tesla_charge_cable
+          - binary_sensor.irina_s_tesla_charge_cable
+          - sensor.jim_s_tesla_charging
+          - sensor.irina_s_tesla_charging
+        to: ~  # any state change, not attribute changes
+    binary_sensor:
+      - name: "EV session full"
+        unique_id: ev_session_full
+        icon: mdi:battery-check
+        state: >-
+          {% from 'ev_charging.jinja' import ev_session_full %}{{ ev_session_full(this.state) | trim }}
   - binary_sensor:
       - name: "EV charging stalled"
         unique_id: ev_charging_stalled
