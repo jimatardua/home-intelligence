@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.77] - 2026-12-24
+- gas-meter.md: moving the gas antenna a few inches can stop reception completely (almost 15 hours lost on 2026-12-23/24); after any move, wait for several new readings rather than trusting the `ok` status.
+
 ## [1.0.76] - 2026-12-23
 - Utilities page: the electricity cost now includes RMP's surcharges and taxes, read from the 10/20-11/19/2026 bill and reproducing it to the cent (new `energy_report/bill_charges.py`). It was about 20% under a real bill before.
 - Confirmed that RMP never fills in the hours it leaves unreported (docs/rmp-integration.md).
