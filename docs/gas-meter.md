@@ -155,14 +155,13 @@ It logs each state it would publish, and nothing is sent.
   reception. Re-run the dry run after any move.
 - **Low-E coated glass** between the antenna and the meter can block 900 MHz
   signals. It hasn't been a problem at 20 ft.
-- **Objects next to the antenna** can stop reception completely. On
-  2026-12-23 the antenna was bumped and ended up behind a small speaker, and
-  no packets arrived for about 21 minutes. Moving it a few inches, to the
-  front of the speaker, brought them back. The likely cause is the speaker
-  blocking or detuning the whip, though this wasn't tested. Keep speakers,
-  metal and other electronics out of the path to the glass, ideally a foot or
-  more away. Restarting the collector doesn't help, and it resets the
-  10-minute silence timer, so the status reads `ok` for a while even with no
-  signal.
+- **Small antenna moves** can stop reception completely. On 2026-12-23 the
+  antenna was bumped and readings stopped for about 21 minutes; why they came
+  back isn't known. Later that day it was moved a few inches, to the front of
+  a small speaker, and nothing was received for almost 15 hours, until it was
+  moved back. Keep it where it works, and mark the spot. After any move, wait
+  for several new readings, which can be up to 7 minutes apart. Don't rely on
+  the status: it stays `ok` for the first 10 minutes of silence, and
+  restarting the collector resets that timer.
 - **One dongle, one program.** rtl_433 or anything else can't share this
   dongle. A second dongle is the clean way to add other radio sensors.
