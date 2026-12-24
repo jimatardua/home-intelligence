@@ -97,17 +97,19 @@ def test_electricity_headline_is_the_latest_posted_day_with_unreported_hours_not
     month = _values(s.month)
     assert month["Dec 1–8"] == "176.0 kWh"
     assert month["vs Nov 1–8"] == "= 0%"
-    assert month["Cost est. (before tax)"].startswith("$")
+    assert month["Cost est. (incl. tax)"].startswith("$")
 
 
-def test_electricity_cost_is_energy_plus_prorated_customer_charge(recorder):
+def test_electricity_cost_includes_prorated_customer_charge_surcharges_and_tax(recorder):
     _electricity_days(recorder, date(2026, 12, 1), date(2026, 12, 10), 1.0)
 
     s = electricity_summary(recorder.conn, NOW)
 
-    # 240 kWh in winter tier 1 at 8.7020¢ + $12 × 10/31.
-    expected = 240 * 0.087020 + 12 * 10 / 31
-    assert _values(s.month)["Cost est. (before tax)"] == f"${expected:,.2f}"
+    # 240 kWh in winter tier 1 at 8.7020¢ + $12 × 10/31, then the bill's
+    # surcharges (energy_report/bill_charges.py) and 11.6% tax.
+    energy, customer = 240 * 0.087020, 12 * 10 / 31
+    expected = (customer + energy * 1.071 * 1.0384 + (energy + customer) * 0.0195) * 1.116
+    assert _values(s.month)["Cost est. (incl. tax)"] == f"${expected:,.2f}"
 
 
 def test_electricity_day_still_posting_is_a_partial_bar(recorder):
