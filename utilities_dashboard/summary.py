@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import calendar
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 from energy_report.archive_loader import LOCAL_TZ, HourlyReading
@@ -37,6 +37,7 @@ from energy_report.ha_recorder import (
     get_numeric_change,
     get_statistic_hourly_amounts,
 )
+from energy_report.missing_hours import estimate_missing_hours
 from energy_report.tariffs import NoTariffVersionError, tariff_for_date
 from site_shared.values import float_or_none
 from utilities_dashboard.gas_tariff import NoGasTariffError, estimate_gas_cost
@@ -199,7 +200,7 @@ def _comparison_line(days: list[DailyUsage], first: date, last: date, unit: str)
 
 def _month_lines(
     days: list[DailyUsage], last_full_day: date | None, today: date, unit: str,
-    cost: float | None, cost_label: str,
+    cost: float | None, cost_label: str, usage_note: str | None = None,
 ) -> list[Line]:
     """Usage (and cost) for this month's full days, plus the comparison."""
     month_first = today.replace(day=1)
@@ -208,7 +209,7 @@ def _month_lines(
     total, _ = _total(days, month_first, last_full_day)
     if total is None:
         return [Line(f"{today:%B}", "no data yet")]
-    lines = [Line(_span_text(month_first, last_full_day), _fmt_amount(total, unit))]
+    lines = [Line(_span_text(month_first, last_full_day), _fmt_amount(total, unit), note=usage_note)]
     if cost is not None:
         lines.append(Line(cost_label, _fmt_dollars(cost)))
     comparison = _comparison_line(days, month_first, last_full_day, unit)
@@ -249,14 +250,37 @@ def _is_on(conn: sqlite3.Connection, entity_id: str) -> bool:
 
 # --- electricity ----------------------------------------------------------------
 
-def _electricity_cost(conn: sqlite3.Connection, first: date, last: date) -> float | None:
-    """Schedule 1 standard-plan estimate for first..last: energy for the
-    reported hours plus the customer charge prorated by days, with RMP's
+def _midnight(d: date) -> datetime:
+    return datetime(d.year, d.month, d.day, tzinfo=LOCAL_TZ)
+
+
+def _electricity_hours(
+    conn: sqlite3.Connection, first: date, last: date
+) -> tuple[list[tuple[datetime, float]], list[tuple[datetime, float]]]:
+    """(reported hours, estimates for the hours RMP left out) in first..last."""
+    start, end = _midnight(first), _midnight(last + timedelta(days=1))
+    # A day either side, for the neighbors of gaps at the window's edges.
+    nearby = get_statistic_hourly_amounts(
+        conn, ELECTRICITY_STATISTIC, _midnight(first - timedelta(days=1)), _midnight(last + timedelta(days=2)), MODE_SUM
+    )
+    reported = [(at, kwh) for at, kwh in nearby if start <= at < end]
+    return reported, estimate_missing_hours(nearby, start, end)
+
+
+def _add_estimates(days: list[DailyUsage], estimates: list[tuple[datetime, float]]) -> list[DailyUsage]:
+    """`days` with each day's estimated hours added to its reported usage."""
+    extra: dict[date, float] = {}
+    for at, kwh in estimates:
+        extra[at.date()] = extra.get(at.date(), 0.0) + kwh
+    return [
+        replace(d, amount=d.amount + extra[d.day]) if d.amount is not None and d.day in extra else d for d in days
+    ]
+
+
+def _electricity_cost(hours: list[tuple[datetime, float]], first: date, last: date) -> float | None:
+    """Schedule 1 standard-plan estimate for first..last: energy for
+    `hours` plus the customer charge prorated by days, with RMP's
     surcharges and taxes."""""
-    start = datetime(first.year, first.month, first.day, tzinfo=LOCAL_TZ)
-    end_day = last + timedelta(days=1)
-    end = datetime(end_day.year, end_day.month, end_day.day, tzinfo=LOCAL_TZ)
-    hours = get_statistic_hourly_amounts(conn, ELECTRICITY_STATISTIC, start, end, MODE_SUM)
     if not hours:
         return None
     # compute_schedule1_cost only reads start_local and usage_kwh; the
@@ -291,9 +315,17 @@ def electricity_summary(conn: sqlite3.Connection, now: datetime) -> UtilitySumma
 
     last_full_day = latest.day if latest else None
     month_first = today.replace(day=1)
-    cost = None
+    cost, usage_note, month_days = None, None, days
     if last_full_day is not None and last_full_day >= month_first:
-        cost = _electricity_cost(conn, month_first, last_full_day)
+        reported, estimates = _electricity_hours(conn, month_first, last_full_day)
+        cost = _electricity_cost(reported + estimates, month_first, last_full_day)
+        month_days = _add_estimates(days, estimates)
+        if estimates:
+            usage_note = f"incl. {_fmt_amount(sum(kwh for _, kwh in estimates), unit)} estimated"
+        # Last month's days get the same treatment, so the comparison is fair.
+        previous = _previous_month_span(month_first, last_full_day)
+        if previous is not None:
+            month_days = _add_estimates(month_days, _electricity_hours(conn, *previous)[1])
 
     problem = None
     if _is_on(conn, ELECTRICITY_SYNC_PROBLEM):
@@ -308,10 +340,11 @@ def electricity_summary(conn: sqlite3.Connection, now: datetime) -> UtilitySumma
         as_of_text=_fmt_as_of(as_of, now),
         problem=problem,
         headline=headline,
-        month=_month_lines(days, last_full_day, today, unit, cost, "Cost est. (incl. tax)"),
+        month=_month_lines(month_days, last_full_day, today, unit, cost, "Cost est. (incl. tax)", usage_note),
         notes=[
-            "Rocky Mountain Power posts usage once a day, 1–2 days late, and leaves some hours unreported.",
-            "Cost: Schedule 1 standard plan with surcharges and taxes, customer charge prorated, for the reported hours only.",
+            "Rocky Mountain Power posts usage once a day, 1–2 days late, and never reports some hours. "
+            "The month's figures estimate those; the daily bars don't.",
+            "Cost: Schedule 1 standard plan with surcharges and taxes, customer charge prorated.",
         ],
         bars=_bars(days, today, ELECTRICITY_POSTED_MIN_HOURS),
     )
