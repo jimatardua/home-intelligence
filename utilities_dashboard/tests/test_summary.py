@@ -95,8 +95,11 @@ def test_electricity_headline_is_the_latest_posted_day_with_unreported_hours_not
     assert s.headline.value == "22.0 kWh"
     assert s.headline.note == "22 of 24 h reported"
     month = _values(s.month)
-    assert month["Dec 1–8"] == "176.0 kWh"
-    assert month["vs Nov 1–8"] == "= 0%"
+    # The month adds an estimate for the 2 missing hours a day; the headline doesn't.
+    assert month["Dec 1–8"] == "192.0 kWh"
+    assert s.month[0].note == "incl. 16.0 kWh estimated"
+    # 192 vs 193 kWh: Nov 1, when the clocks went back, had 25 hours.
+    assert month["vs Nov 1–8"] == "▼ 1%"
     assert month["Cost est. (incl. tax)"].startswith("$")
 
 
@@ -110,6 +113,41 @@ def test_electricity_cost_includes_prorated_customer_charge_surcharges_and_tax(r
     energy, customer = 240 * 0.087020, 12 * 10 / 31
     expected = (customer + energy * 1.071 * 1.0384 + (energy + customer) * 0.0195) * 1.116
     assert _values(s.month)["Cost est. (incl. tax)"] == f"${expected:,.2f}"
+
+
+def test_missing_hours_cost_the_same_as_reported_ones(recorder):
+    _electricity_days(recorder, date(2026, 12, 1), date(2026, 12, 10), 1.0, skip_hours=(16, 17))
+
+    s = electricity_summary(recorder.conn, NOW)
+
+    energy, customer = 240 * 0.087020, 12 * 10 / 31  # as if all 240 hours were reported
+    expected = (customer + energy * 1.071 * 1.0384 + (energy + customer) * 0.0195) * 1.116
+    assert _values(s.month)["Cost est. (incl. tax)"] == f"${expected:,.2f}"
+
+
+def test_no_estimate_note_when_every_hour_is_reported(recorder):
+    _electricity_days(recorder, date(2026, 11, 30), date(2026, 12, 10), 1.0)
+
+    assert electricity_summary(recorder.conn, NOW).month[0].note is None
+
+
+def test_month_comparison_estimates_both_months(recorder):
+    # November drops 4 hours a day and December none: use was the same.
+    _electricity_days(recorder, date(2026, 11, 1), date(2026, 11, 30), 1.0, skip_hours=(3, 4, 16, 17))
+    total = 5000.0
+    for h in range(10 * 24):
+        total += 1.0
+        recorder.hourly_at(ELECTRICITY_STATISTIC, local(2026, 12, 1) + timedelta(hours=h), 1.0, total)
+
+    line = next(l for l in electricity_summary(recorder.conn, NOW).month if l.label.startswith("vs"))
+    assert line.note == "241.0 kWh"  # Nov 1 was 25 hours long
+
+
+def test_bars_show_only_reported_use(recorder):
+    _electricity_days(recorder, date(2026, 12, 1), date(2026, 12, 8), 1.0, skip_hours=(16, 17))
+
+    by_day = {b.day: b for b in electricity_summary(recorder.conn, NOW).bars}
+    assert by_day[date(2026, 12, 8)].amount == pytest.approx(22.0)
 
 
 def test_electricity_day_still_posting_is_a_partial_bar(recorder):

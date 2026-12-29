@@ -53,8 +53,9 @@ electricity 48 h / 72 h, water 8 h / 24 h, gas 20 min / 60 min.
 - **RMP leaves hours unreported.** 133 of the 152 days in the RMP archive
   (Jul 11 – Dec 9) are missing 1–6 hours, at scattered times, in the
   archive itself (not an import bug). So a day counts as "posted" at 20 h,
-  and the headline says "22 of 24 h reported". Totals include only
-  reported hours (same convention as `energy_report/billing.py`).
+  and the headline says "22 of 24 h reported". The month's totals add an
+  estimate for the rest (see "Known limits"); `energy_report/billing.py`
+  itself still bills only the hours it's given.
 - **The Sensus "meter odometer" was in ft³, not CCF** (the SLC bill read the
   meter at 78 CCF on 12/8; the sensor read 7,986.77 "CCF" on 12/11). Fixed
   2026-12-20; it now reads real CCF (83.8 that day). The page doesn't use
@@ -63,7 +64,7 @@ electricity 48 h / 72 h, water 8 h / 24 h, gas 20 min / 60 min.
 ## Costs
 
 - **Electricity:** `energy_report.billing.compute_schedule1_cost` on the
-  month's reported hours, with the $12 customer charge prorated by days,
+  month's reported and estimated hours, with the $12 customer charge prorated by days,
   then RMP's surcharges and taxes from `energy_report/bill_charges.py`.
   Those come from the bill for 10/20–11/19/2026 and reproduce its $148.77 to
   the cent (minus a $0.16 lifeline charge and a $0.50 paperless credit, left
@@ -142,11 +143,25 @@ Run the tests with any of the page virtualenvs, e.g.
 
 ## Known limits
 
-- **Electricity use and cost read low**, because RMP's unreported hours are
-  real use, not zeros. For the 10/20–11/19/2026 bill the meter says 1,054 kWh;
-  the reported hours in HA add up to 920–940 (the exact read time isn't on
-  the bill), 11–13% short. Scaling by hours missing gives 1,024–1,054. RMP
-  doesn't fill them in later (docs/rmp-integration.md).
+- **Some electricity use is estimated.** RMP never reports some hours (mostly
+  2-hour gaps) and doesn't fill them in later (docs/rmp-integration.md), but
+  the bill charges for them. The month's usage, cost and comparison add an
+  estimate: each missing hour is the average of the nearest reported hour on
+  either side (`energy_report/missing_hours.py`), and the card says how much
+  was estimated. Gaps over 12 hours are left missing. The headline day and
+  daily bars show reported hours only.
+  - Against the 10/20–11/19/2026 bill (1,054 kWh metered): 920–940 reported,
+    1,051–1,058 with the estimate.
+  - Against RMP's 12/28/2026 "energy insights" email for 11/20–12/22/2026
+    ($163.34 total, $119 energy; it gives no kWh): 1,065 kWh reported, 1,160
+    with the estimate, which prices at $164.02 total and $119.07 energy (one
+    400 kWh first block for the cycle, full $12 customer charge). Whole days
+    are counted, since the email gives no read times; a day either way moves
+    the total by a few dollars. Not yet checked against the bill itself.
+  - Don't use that email's appliance breakdown as a check: it puts car
+    charging at $8 (about 78 kWh), against 334 kWh in our data (about $34).
+  - Hiding known hours and estimating them back: typically within 2% of the
+    month, worst 9% (car charging next to a gap).
 - Water's daily totals are by the time readings were *posted*, which lags
   use by hours.
 - The SLC whole-bill figure uses this cycle's water so far with full-cycle
