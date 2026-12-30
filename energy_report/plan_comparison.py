@@ -2,12 +2,11 @@
 the standard plan, what it would have cost on TOU as the house actually
 used it, and on TOU with every bit of car charging moved off-peak.
 
-The third column is the one that matters for a switch: both cars are
-scheduled to charge off-peak (Jim, 2026-12-12), so under TOU the charging
-would be expected off-peak. But charging does land in TOU's on-peak window
-(weekdays 6-10 pm), e.g. Irina's car charging from plug-in at 4:36 pm to
-6:56 pm on 2026-12-10, so the on-peak charging is shown as its own column:
-it's what the schedule would have to catch to earn the third column.
+The third column is TOU's best case. The cars charge whenever they're
+plugged in (Jim turned off their off-peak schedule on 2026-12-30, having
+decided to stay on the standard plan), so the charging that lands in TOU's
+on-peak window (weekdays 6-10 pm) is shown as its own column: it's what
+would have to move to earn the third column.
 
 Every total includes the customer charge; none includes taxes or fees.
 Calendar months approximate RMP's billing cycle (see billing.py). A month

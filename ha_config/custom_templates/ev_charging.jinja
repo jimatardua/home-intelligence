@@ -15,9 +15,6 @@
 ] -%}
 {#- Keep in step with cars_dashboard/render.py LOW_CHARGE_LIMIT_PCT (a test checks). -#}
 {%- set EV_LOW_LIMIT_PCT = 70 -%}
-{#- The cars' off-peak schedule pauses charging Mon-Fri 18:00-22:00 (RMP's TOU on-peak window). -#}
-{%- set EV_PAUSE_START_HOUR = 18 -%}
-{%- set EV_PAUSE_END_HOUR = 22 -%}
 {#- "Below its limit" means more than this many points under it: a car tops up only after it drifts a little. -#}
 {%- set EV_LIMIT_MARGIN_PCT = 2 -%}
 {#- A Wall Connector session under this many kWh has not really started. -#}
@@ -41,15 +38,11 @@
 {{- ns.found[0] if ns.found | count == 1 else '' -}}
 {%- endmacro -%}
 
-{%- macro ev_in_scheduled_pause() -%}
-{{- now().isoweekday() <= 5 and EV_PAUSE_START_HOUR <= now().hour < EV_PAUSE_END_HOUR -}}
-{%- endmacro -%}
-
 {#-
   Why a plugged-in car is not charging when it should be, or '' when all is well:
-    charger_negotiating / charger_error  the Wall Connector itself is stuck (any time)
-    below_limit    the car is known to be under its limit (outside the scheduled pause)
-    never_started  Fleet can't say, but no energy has flowed this session (outside the pause),
+    charger_negotiating / charger_error  the Wall Connector itself is stuck
+    below_limit    the car is known to be under its limit
+    never_started  Fleet can't say, but no energy has flowed this session,
                    unless the car already said it was full (binary_sensor.ev_session_full)
   The 20-minute hold is the automation's, not this macro's.
 -#}
@@ -58,7 +51,6 @@
 {%- if not is_state('binary_sensor.tesla_wall_connector_vehicle_connected', 'on')
       or status in ['charging', 'not_connected', 'unknown', 'unavailable'] -%}
 {%- elif status in ['error', 'negotiating'] -%}charger_{{ status }}
-{%- elif ev_in_scheduled_pause() == 'True' -%}
 {%- else -%}
   {%- set car = ev_plugged_car() -%}
   {%- set charging = states('sensor.' ~ car ~ '_charging') if car else 'unknown' -%}

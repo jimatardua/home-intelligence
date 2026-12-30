@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.79] - 2026-12-30
+- EV charging alerts: "plugged in but not charging" now works on weekday evenings too. It used to stay quiet Mon-Fri 6-10 pm, when the cars' off-peak schedule paused charging; that schedule is off now that the house is staying on RMP's standard plan. The energy report no longer says the cars are scheduled off-peak.
+
 ## [1.0.78] - 2026-12-29
 - Utilities page: the month's electricity use and cost now include an estimate for the hours RMP never reports, labelled on the card (new `energy_report/missing_hours.py`). For the 10/20-11/19/2026 bill: 1,051-1,058 kWh against 1,054 metered, up from 920-940. For 11/20-12/22/2026 it prices at $164.02 against the $163.34 in RMP's "energy insights" email.
 

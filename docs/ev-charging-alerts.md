@@ -12,8 +12,9 @@ phone with the HA Companion app). Built 2026-12-20 after two real misses:
   and wasn't noticed until it was set back at 15:59 on Dec 18.
 
 Deliberately **not** built: a "you forgot to plug in" reminder (not needed) and
-an "on-peak charging" alert. Both cars already have the off-peak schedule set,
-even though the house is on RMP's standard plan, not TOU.
+an "on-peak charging" alert. The house is on RMP's standard plan, not TOU, and
+Jim turned off the cars' off-peak schedule on 2026-12-30, so they charge
+whenever they're plugged in.
 
 ## The alerts
 
@@ -45,10 +46,10 @@ it is, its battery level and its limit. `ev_stall_reason()` in
 
 | Reason | When |
 |---|---|
-| `charger_negotiating`, `charger_error` | the Wall Connector reports that status (any time, even in the scheduled pause). "negotiating" is the post-outage hang that needs a breaker cycle ([hardware.md](../hardware.md)) |
+| `charger_negotiating`, `charger_error` | the Wall Connector reports that status. "negotiating" is the post-outage hang that needs a breaker cycle ([hardware.md](../hardware.md)) |
 | `below_limit` | a car is connected, the Wall Connector isn't charging, and the plugged-in car's Fleet battery is more than 2 points under its limit and its state isn't "complete" |
 | `never_started` | as above but Fleet can't say which car or its level, the session's energy is still under 0.05 kWh, and the car hasn't said "complete" since it was plugged in |
-| *(none)* | not connected, charging, the Wall Connector unavailable/unknown, or **Mon–Fri 18:00–22:00** (the cars' scheduled pause) |
+| *(none)* | not connected, charging, or the Wall Connector unavailable/unknown |
 
 The plugged-in car is the one whose Fleet cable sensor is "on" and whose
 charging state isn't "disconnected". If both or neither say so, no car is named.
@@ -69,9 +70,9 @@ charging state isn't "disconnected". If both or neither say so, no car is named.
   `usable_battery_level`, which drops when the battery is cold. HA has a sensor
   for the second, disabled by default. Likely, not confirmed, as the reason for
   the 2-point gaps seen on 2026-12-23 at 14 °F.
-- **The pause window is fixed** at Mon–Fri 18:00–22:00. If the cars' schedule
-  changes, change `EV_PAUSE_START_HOUR` / `EV_PAUSE_END_HOUR`. Holidays are
-  treated as weekdays.
+- **No allowance for scheduled charging.** Until 2026-12-30 the alert stayed
+  quiet Mon–Fri 18:00–22:00, when the cars' schedule paused charging. If a
+  schedule is ever set again, a car waiting for it will alert after 20 minutes.
 - **A notification is a hint, not a diagnosis.** Check the plug first, then the
   Tesla app.
 - **One phone.** Irina has no Companion app, so she gets nothing directly.

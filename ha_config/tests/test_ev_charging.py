@@ -40,8 +40,6 @@ TZ = "America/Denver"
 # 2026-12-19 is a Saturday; 2026-12-18 a Friday.
 SAT_1350 = (2026, 12, 19, 13, 50)
 FRI_1900 = (2026, 12, 18, 19, 0)
-FRI_2230 = (2026, 12, 18, 22, 30)
-FRI_1759 = (2026, 12, 18, 17, 59)
 
 REASON = "{% from 'ev_charging.jinja' import ev_stall_reason %}{{ ev_stall_reason() | trim }}"
 MESSAGE = "{% from 'ev_charging.jinja' import ev_stall_message %}{{ ev_stall_message() | trim }}"
@@ -135,20 +133,9 @@ def test_just_past_margin_is_a_stall():
     assert render(REASON, {**stall_19_dec(), **car("jim_s_tesla", level="77.9")}) == "below_limit"
 
 
-def test_scheduled_weekday_pause_is_not_a_stall():
-    assert render(REASON, stall_19_dec(), when=FRI_1900) == ""
-
-
-def test_after_pause_ends_is_a_stall_again():
-    assert render(REASON, stall_19_dec(), when=FRI_2230) == "below_limit"
-
-
-def test_just_before_pause_is_a_stall():
-    assert render(REASON, stall_19_dec(), when=FRI_1759) == "below_limit"
-
-
-def test_weekend_evening_has_no_pause():
-    assert render(REASON, stall_19_dec(), when=(2026, 12, 19, 19, 0)) == "below_limit"
+def test_weekday_evening_is_a_stall_like_any_other_time():
+    # Weekdays 18:00-22:00 were exempt until the cars' off-peak schedule was turned off (2026-12-30).
+    assert render(REASON, stall_19_dec(), when=FRI_1900) == "below_limit"
 
 
 @pytest.mark.parametrize("when", [SAT_1350, FRI_1900])
@@ -183,9 +170,9 @@ def test_fleet_unknown_and_no_session_reading_is_not_flagged():
     assert render(REASON, states) == ""
 
 
-def test_never_started_is_also_paused_by_the_schedule():
+def test_never_started_alerts_on_a_weekday_evening():
     states = {**wall(session_kwh="0.0"), **fleet_unknown("jim_s_tesla"), **fleet_unknown("irina_s_tesla")}
-    assert render(REASON, states, when=FRI_1900) == ""
+    assert render(REASON, states, when=FRI_1900) == "never_started"
 
 
 # --- ev_session_full: a car plugged in already full ------------------------------
