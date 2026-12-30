@@ -278,8 +278,8 @@ def _plan_months_html(months: list[PlanMonth]) -> str:
     ev_on = sum(m.ev_onpeak_kwh for m in months)
     on_peak_cost = sum(m.tou - m.tou_ev_offpeak for m in months)
     note = (
-        f"{ev_on:,.0f} kWh of car charging fell in TOU's on-peak window (weekdays 6-10 pm) even though "
-        f"both cars are scheduled to charge off-peak; on TOU that charging cost {_fmt_money(on_peak_cost)} "
+        f"{ev_on:,.0f} kWh of car charging fell in TOU's on-peak window (weekdays 6-10 pm); "
+        f"on TOU that charging cost {_fmt_money(on_peak_cost)} "
         "more than it would have off-peak. The last two columns assume every charge waits for off-peak."
         if ev_on >= 0.5
         else "No car charging fell in TOU's on-peak window (weekdays 6-10 pm)."

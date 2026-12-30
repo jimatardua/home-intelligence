@@ -130,12 +130,14 @@ labelled with their day count and priced as observed, never scaled. On a
 phone (under 500 px) the kWh, on-peak kWh and "TOU as used" columns drop out
 (the note and the KPI cards carry them) so the rest fits at 375 px.
 
-Both cars are scheduled to charge off-peak (Jim, 2026-12-12), but charging
-still lands on-peak: Irina's car charged from plug-in at 4:36 pm to 6:56 pm
-on 2026-12-10, and about 150 kWh fell on-peak from July to early December.
-The schedule's settings aren't in HA (Tesla Fleet doesn't record them), so
-the note under the table states the on-peak kWh and what it would cost on
-TOU, and the off-peak column is what the schedule would have to catch.
+**Decided 2026-12-30: staying on the standard plan.** Jim judged the savings
+negligible (Jul 11 - Dec 28, before taxes: about $28 as the cars actually
+charged, $68 if every charge had waited for off-peak) and turned off the
+cars' off-peak schedule. They now charge whenever they're plugged in, so
+expect more on-peak charging in the table from here on. Even with the
+schedule on, 160 kWh had landed on-peak. The note under the table states the
+on-peak kWh and what it would cost on TOU; the off-peak column is TOU's best
+case.
 
 **Load disaggregation is a residual, not three independently-measured
 numbers**: `other/baseline = total - A/C - EV`. Neither A/C nor EV charging
