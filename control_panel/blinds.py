@@ -1,4 +1,4 @@
-"""Moves a room's blinds one at a time, then sends the move once more.
+"""Moves a room's blinds one at a time, then sends the move twice more.
 
 The blinds are one-way radio: nothing ever reports back that a blind heard
 its command, and some miss one now and then. Two things found live on
@@ -13,10 +13,12 @@ its command, and some miss one now and then. Two things found live on
   replaced motors (docs/control-panel.md); they heard only the room-wide
   command. The pause between blinds (SECONDS_BETWEEN_BLINDS) dates from
   before that was found. Whether the hub needs it is not known.
-- The second round catches a blind that missed the first and does nothing
-  to one that is already there. It has to wait until HA thinks
-  the blinds have stopped (REPEAT_AFTER_SECONDS): a command sent while a
-  cover is "moving" makes the integration send STOP first.
+- The repeats catch a blind that missed the earlier rounds and do nothing
+  to one that is already there. There are two (ROUNDS) because Office 3,
+  with the hub right in front of it, ignored mid twice and obeyed the
+  third, identical command. Each waits until HA thinks the blinds have
+  stopped (REPEAT_AFTER_SECONDS): a command sent while a cover is "moving"
+  makes the integration send STOP first.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from control_panel.const import (
     COVER_POSITION_SERVICE,
     REPEAT_AFTER_SECONDS,
     ROOM_COVERS,
+    ROUNDS,
     SECONDS_BETWEEN_BLINDS,
 )
 
@@ -38,7 +41,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # One lock per room, held for one blind's command at a time, and a count of
 # the presses so far. A newer press takes over from an older one between
-# blinds, and cancels its repeat.
+# blinds, and cancels its repeats.
 _locks = {room: threading.Lock() for room in ROOM_COVERS}
 _presses = {room: 0 for room in ROOM_COVERS}
 
@@ -74,19 +77,28 @@ def _send_to_each(room: str, position: int, press: int) -> bool:
     return True
 
 
-def _repeat(room: str, position: int, press: int) -> None:
-    """The second round. Open and close go to all covers in one call, which
-    the integration turns into the room-wide command. It has no room-wide
-    form of mid, so that one goes blind by blind again."""
+def _send_to_room(room: str, position: int, press: int) -> bool:
+    """One call for all covers, which the integration turns into the
+    room-wide command; False if a newer press took over."""
+    with _locks[room]:
+        if _presses[room] != press:
+            return False
+        _send(ROOM_COVERS[room], position)
+    return True
+
+
+def _repeat(room: str, position: int, press: int, round_number: int) -> None:
+    """Round 2 or later. Open and close go room-wide in round 2, in case a
+    blind hears that better than its own command, and blind by blind after
+    that. Mid has no room-wide form, so it always goes blind by blind."""
+    room_wide = round_number == 2 and position != COVER_MID_POSITION
     try:
-        if position == COVER_MID_POSITION:
-            _send_to_each(room, position, press)
-            return
-        with _locks[room]:
-            if _presses[room] == press:
-                _send(ROOM_COVERS[room], position)
+        current = (_send_to_room if room_wide else _send_to_each)(room, position, press)
     except (ha_client.HomeAssistantUnreachable, ha_client.HomeAssistantError) as err:
         _LOGGER.warning("repeat of %s to %s failed: %s", room, position, err)
+        current = True  # the next round is its next chance
+    if current and round_number < ROUNDS:
+        _schedule_repeat(room, position, press, round_number + 1)
 
 
 def move_room(room: str, position: int) -> None:
@@ -96,13 +108,13 @@ def move_room(room: str, position: int) -> None:
     try:
         current = _send_to_each(room, position, press)
     except ha_client.HomeAssistantError:
-        _schedule_repeat(room, position, press)  # the blind that failed gets its second chance too
+        _schedule_repeat(room, position, press, 2)  # the blind that failed gets its second chance too
         raise
     if current:
-        _schedule_repeat(room, position, press)
+        _schedule_repeat(room, position, press, 2)
 
 
-def _schedule_repeat(room: str, position: int, press: int) -> None:
-    timer = threading.Timer(REPEAT_AFTER_SECONDS, _repeat, args=(room, position, press))
+def _schedule_repeat(room: str, position: int, press: int, round_number: int) -> None:
+    timer = threading.Timer(REPEAT_AFTER_SECONDS, _repeat, args=(room, position, press, round_number))
     timer.daemon = True
     timer.start()

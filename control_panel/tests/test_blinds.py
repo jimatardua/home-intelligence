@@ -1,4 +1,4 @@
-"""Tests for blinds.py: one command per blind, one repeat, newest press wins.
+"""Tests for blinds.py: one command per blind, two repeats, newest press wins.
 
 HA is always mocked: nothing here can move a real blind."""
 
@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from control_panel import blinds, ha_client
-from control_panel.const import OFFICE_COVERS, REPEAT_AFTER_SECONDS, SECONDS_BETWEEN_BLINDS
+from control_panel.const import OFFICE_COVERS, REPEAT_AFTER_SECONDS, ROUNDS, SECONDS_BETWEEN_BLINDS
 
 
 @pytest.fixture
@@ -61,18 +61,53 @@ def test_a_whole_room_finishes_inside_the_stream_decks_timeout():
     assert (len(OFFICE_COVERS) - 1) * SECONDS_BETWEEN_BLINDS + len(OFFICE_COVERS) * 1 < 15
 
 
-def test_repeats_once_after_the_blinds_have_stopped(ha, timers):
-    blinds.move_room("office", 0)
-    assert [(t.seconds, t.started, t.daemon) for t in timers] == [(REPEAT_AFTER_SECONDS, True, True)]
+@pytest.mark.parametrize("position, service", [(100, "open_cover"), (0, "close_cover")])
+def test_open_and_close_repeat_room_wide_then_blind_by_blind(ha, timers, position, service):
+    blinds.move_room("office", position)
+    assert len(timers) == 1  # round 3 is scheduled only once round 2 has gone out
     timers[0].fire()
-    assert sent(ha) == [*OFFICE_COVERS, OFFICE_COVERS]  # the second round is one room-wide call
-    assert len(timers) == 1  # a repeat does not schedule another
+    assert sent(ha) == [*OFFICE_COVERS, OFFICE_COVERS]
+    timers[1].fire()
+    assert sent(ha) == [*OFFICE_COVERS, OFFICE_COVERS, *OFFICE_COVERS]
+    assert {c.args[1] for c in ha.call_args_list} == {service}
 
 
-def test_mid_repeats_blind_by_blind(ha, timers):
+def test_mid_repeats_blind_by_blind_both_times(ha, timers):
     blinds.move_room("office", 50)
     timers[0].fire()
-    assert sent(ha) == OFFICE_COVERS * 2
+    timers[1].fire()
+    assert sent(ha) == OFFICE_COVERS * 3
+    assert all(c.kwargs == {"position": 50} for c in ha.call_args_list)
+
+
+@pytest.mark.parametrize("position", [0, 50, 100])
+def test_stops_after_the_last_round_and_always_waits_for_the_blinds_to_stop(ha, timers, position):
+    blinds.move_room("office", position)
+    for timer in timers:  # grows as each round schedules the next
+        assert len(timers) < 10
+        timer.fire()
+    assert [(t.seconds, t.started, t.daemon) for t in timers] == [(REPEAT_AFTER_SECONDS, True, True)] * (ROUNDS - 1)
+
+
+@pytest.mark.parametrize("position", [0, 50])
+def test_newer_press_cancels_the_third_round_too(ha, timers, position):
+    blinds.move_room("office", position)
+    timers[0].fire()
+    blinds.move_room("office", 100)
+    ha.reset_mock()
+    made = len(timers)
+    timers[1].fire()
+    ha.assert_not_called()
+    assert len(timers) == made
+
+
+@pytest.mark.parametrize("position", [0, 50])
+def test_a_cancelled_second_round_schedules_no_third(ha, timers, position):
+    blinds.move_room("office", position)
+    blinds.move_room("office", 100)
+    made = len(timers)
+    timers[0].fire()
+    assert len(timers) == made
 
 
 def test_repeat_waits_longer_than_the_integrations_travel_time():
@@ -126,3 +161,12 @@ def test_a_failing_repeat_is_logged_not_raised(ha, timers, caplog):
     ha.side_effect = ha_client.HomeAssistantUnreachable("refused")
     timers[0].fire()
     assert "repeat of office" in caplog.text
+
+
+def test_the_third_round_still_goes_out_when_the_second_failed(ha, timers):
+    blinds.move_room("office", 100)
+    ha.side_effect = ha_client.HomeAssistantUnreachable("refused")
+    timers[0].fire()
+    ha.reset_mock(side_effect=True)
+    timers[1].fire()
+    assert sent(ha) == OFFICE_COVERS

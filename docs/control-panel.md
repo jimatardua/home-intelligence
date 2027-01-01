@@ -50,7 +50,7 @@ that's how they're actually used.
   deliberately excluded (never used, and needs two setpoints instead of
   one, real added complexity for a mode nobody wants).
 
-## One command per blind, sent twice (2027-01-01)
+## One command per blind, sent three times (2027-01-01)
 
 Office blinds were being missed, a different one most times. The causes,
 in the order they were found:
@@ -80,14 +80,19 @@ this panel loses the blind.
 
 With the right codes all four office blinds opened on their own commands.
 On the next "mid" only Office 2 moved on the first round and the other
-three on the second, cause unknown, so the second round still earns its place.
+three on the second. Later that day Office 3, at rest and with the hub right
+in front of it, ignored "mid" twice and obeyed the third, identical command.
+So commands still get lost between hub and blind, cause unknown, and it
+isn't distance. That is why there are three rounds (`ROUNDS`).
 
 So `blinds.py` calls HA once per blind, 2.5 s apart (the office takes about
-10 s), and 22 s later sends the move once more for any blind that missed
-it: open/close as the room-wide command, mid blind by blind. The wait matters: a command sent while HA thinks a blind is
-moving makes the integration send STOP first. A newer press in the same
-room takes over and cancels the repeat. Moving a blind with its own remote
-within those 22 s does not, so the repeat would move it back.
+10 s), then sends the move twice more for any blind that missed it, each
+time 22 s after the round before. Open/close go out as the room-wide
+command in the second round and blind by blind in the third; mid always
+goes blind by blind. The wait matters: a command sent while HA thinks a
+blind is moving makes the integration send STOP first. A newer press in the
+same room takes over and cancels the repeats. Moving a blind with its own
+remote does not, so for about 75 s after a press a repeat would move it back.
 
 Dining has no working "mid": those blinds ignore the remote's mid button
 too, so they probably have no favorite position stored.
@@ -216,7 +221,7 @@ control_panel/
                       have now happened for real in this project (HA
                       itself was down for ~47 min once; the blind RF hub
                       timed out once during testing today)
-  blinds.py        -- one command per blind, repeated once (see above)
+  blinds.py        -- one command per blind, repeated twice (see above)
   server.py        -- small Flask app, binds 127.0.0.1 only. Routes:
                       GET/POST /control/api/thermostat,
                       POST /control/api/blinds/<room>
