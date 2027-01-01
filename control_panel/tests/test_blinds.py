@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from control_panel import blinds, ha_client
-from control_panel.const import OFFICE_COVERS, REPEAT_AFTER_SECONDS
+from control_panel.const import OFFICE_COVERS, REPEAT_AFTER_SECONDS, SECONDS_BETWEEN_BLINDS
 
 
 @pytest.fixture
@@ -35,6 +35,12 @@ def timers():
         yield made
 
 
+@pytest.fixture(autouse=True)
+def sleeps():
+    with patch.object(blinds.time, "sleep") as mock_sleep:
+        yield mock_sleep
+
+
 def sent(ha):
     return [c.args[2] for c in ha.call_args_list]
 
@@ -45,12 +51,28 @@ def test_each_blind_gets_its_own_command_never_a_list(ha, timers):
     assert all(isinstance(entity, str) for entity in sent(ha))
 
 
+def test_pauses_between_blinds_but_not_before_the_first(ha, timers, sleeps):
+    ha.side_effect = lambda *a, **k: sleeps.assert_not_called() if len(ha.call_args_list) == 1 else None
+    blinds.move_room("office", 100)
+    assert [c.args for c in sleeps.call_args_list] == [(SECONDS_BETWEEN_BLINDS,)] * 3
+
+
+def test_a_whole_room_finishes_inside_the_stream_decks_timeout():
+    assert (len(OFFICE_COVERS) - 1) * SECONDS_BETWEEN_BLINDS + len(OFFICE_COVERS) * 1 < 15
+
+
 def test_repeats_once_after_the_blinds_have_stopped(ha, timers):
     blinds.move_room("office", 0)
     assert [(t.seconds, t.started, t.daemon) for t in timers] == [(REPEAT_AFTER_SECONDS, True, True)]
     timers[0].fire()
-    assert sent(ha) == OFFICE_COVERS * 2
+    assert sent(ha) == [*OFFICE_COVERS, OFFICE_COVERS]  # the second round is one room-wide call
     assert len(timers) == 1  # a repeat does not schedule another
+
+
+def test_mid_repeats_blind_by_blind(ha, timers):
+    blinds.move_room("office", 50)
+    timers[0].fire()
+    assert sent(ha) == OFFICE_COVERS * 2
 
 
 def test_repeat_waits_longer_than_the_integrations_travel_time():
@@ -70,7 +92,7 @@ def test_a_press_in_another_room_does_not_cancel_the_repeat(ha, timers):
     blinds.move_room("dining", 0)
     ha.reset_mock()
     timers[0].fire()
-    assert sent(ha) == OFFICE_COVERS
+    assert sent(ha) == [OFFICE_COVERS]
 
 
 def test_newer_press_takes_over_between_blinds(ha, timers):

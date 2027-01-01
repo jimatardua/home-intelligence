@@ -52,8 +52,8 @@ that's how they're actually used.
 
 ## One command per blind, sent twice (2027-01-01)
 
-Office blinds were being missed, a different one most times. Two causes,
-found one after the other:
+Office blinds were being missed, a different one most times. The causes,
+in the order they were found:
 
 1. **The hub's Wi-Fi.** On the Orbi network it lost about 23% of pings and
    took up to 9.5 s to accept a connection, against HA's 10 s limit. It now
@@ -66,9 +66,13 @@ found one after the other:
    command. Office 4 ignored three of those in a row, then obeyed the first
    one sent to it alone.
 
-So `blinds.py` calls HA once per blind, in turn (a room takes a few
-seconds), and sends the same round again 22 s later for any blind that
-missed it. The wait matters: a command sent while HA thinks a blind is
+3. **Commands too close together, or blinds deaf to their own code (not
+   settled).** Sent 0.4-0.8 s apart, only Office 2 and 4 moved, in both
+   rounds: the second and fourth sent.
+
+So `blinds.py` calls HA once per blind, 2.5 s apart (the office takes about
+10 s), and 22 s later sends the move once more for any blind that missed
+it: open/close as the room-wide command, mid blind by blind. The wait matters: a command sent while HA thinks a blind is
 moving makes the integration send STOP first. A newer press in the same
 room takes over and cancels the repeat. Moving a blind with its own remote
 within those 22 s does not, so the repeat would move it back.

@@ -149,8 +149,8 @@ def test_set_thermostat_accepts_mode_and_temperature_together(client):
 
 @pytest.fixture(autouse=True)
 def no_blinds_repeat():
-    # The delayed second round is tested in test_blinds.py.
-    with patch.object(blinds, "_schedule_repeat"):
+    # The delayed second round and the pauses are tested in test_blinds.py.
+    with patch.object(blinds, "_schedule_repeat"), patch.object(blinds.time, "sleep"):
         yield
 
 

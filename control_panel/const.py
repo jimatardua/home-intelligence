@@ -57,7 +57,11 @@ COVER_POSITION_SERVICE: dict[int, str] = {
 }
 COVER_MID_POSITION = 50
 
-# How long after the last blind's command to send them all once more (see
+# Pause between one blind's command and the next (see blinds.py). Four
+# blinds must finish well inside the Stream Deck plugin's 15 s timeout.
+SECONDS_BETWEEN_BLINDS = 2.5
+
+# How long after the last blind's command to send the move once more (see
 # blinds.py). Must stay above the covers' close_time in HA's covers.yaml
 # (not set there, so the integration's default of 20 s).
 REPEAT_AFTER_SECONDS = 22
