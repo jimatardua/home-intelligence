@@ -66,9 +66,21 @@ in the order they were found:
    command. Office 4 ignored three of those in a row, then obeyed the first
    one sent to it alone.
 
-3. **Commands too close together, or blinds deaf to their own code (not
-   settled).** Sent 0.4-0.8 s apart, only Office 2 and 4 moved, in both
-   rounds: the second and fourth sent.
+3. **Wrong codes for Office 1 and 3.** Their motors had been replaced in
+   the months before and re-paired, which gave them new codes in the Neo
+   app (`235.179-06` and `-05`). HA still had `-01` and `-03`, so they
+   ignored their own commands and every "mid", and moved only on the
+   room-wide code (`-15`).
+
+**After replacing a motor:** read the blind's code in the Neo app. Then,
+with HA stopped, change `blind_code` in HA's `covers.yaml` and the same
+code inside that cover's `unique_id` in `.storage/core.entity_registry`
+(back both up). Changing only the first makes HA create a new entity, and
+this panel loses the blind.
+
+With the right codes all four office blinds opened on their own commands.
+On the next "mid" only Office 2 moved on the first round and the other
+three on the second, cause unknown, so the second round still earns its place.
 
 So `blinds.py` calls HA once per blind, 2.5 s apart (the office takes about
 10 s), and 22 s later sends the move once more for any blind that missed

@@ -9,10 +9,10 @@ its command, and some miss one now and then. Two things found live on
   of a room's covers makes the neosmartblinds integration merge open/close
   into that room-wide command, so each cover gets its own call instead,
   one after the other (calls that overlap would be merged again).
-- With those calls 0.4-0.8 s apart, only Office 2 and 4 moved, in both
-  rounds: the second and fourth sent. Either the hub drops commands that
-  come too close together (hence SECONDS_BETWEEN_BLINDS), or Office 1 and 3
-  only hear the room-wide command (hence its use in the second round).
+- Office 1 and 3 ignored those calls until HA had the codes of their
+  replaced motors (docs/control-panel.md); they heard only the room-wide
+  command. The pause between blinds (SECONDS_BETWEEN_BLINDS) dates from
+  before that was found. Whether the hub needs it is not known.
 - The second round catches a blind that missed the first and does nothing
   to one that is already there. It has to wait until HA thinks
   the blinds have stopped (REPEAT_AFTER_SECONDS): a command sent while a
