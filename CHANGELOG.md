@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.80] - 2027-01-01
+- The control panel and the tire-rotation button now work only at home. The public proxy refuses `/control/`, because the panel has no login and anyone on the internet could use it. Docs only here; the block is in the infrastructure repo.
+
 ## [1.0.79] - 2026-12-30
 - EV charging alerts: "plugged in but not charging" now works on weekday evenings too. It used to stay quiet Mon-Fri 6-10 pm, when the cars' off-peak schedule paused charging; that schedule is off now that the house is staying on RMP's standard plan. The energy report no longer says the cars are scheduled off-peak.
 

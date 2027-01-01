@@ -4,6 +4,17 @@ The 4th dashboard page (`/control/`), and the first thing in this project
 that *writes* to Home Assistant -- every other package only ever reads the
 recorder database.
 
+## LAN only since 2027-01-01
+
+The panel has no login, so sideshowbob, the public proxy, answers 403 for
+`/control/` and everything under it. Until that day anyone on the internet
+could use it. At home nothing changed: split DNS sends the LAN straight to
+domus. Away from home the panel doesn't work, and neither does the home
+dashboard's tire-rotation button, which posts to the same API. The block is
+in the infrastructure repo
+(`ansible/playbooks/files/sideshowbob/nginx/domus.ardua.com`). If a phone
+ever needs the panel away from home, use the tailnet; don't remove the block.
+
 ## Why this exists
 
 The user already had HA's own "expanded" thermostat control and asked for
