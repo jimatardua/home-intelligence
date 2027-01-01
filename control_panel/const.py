@@ -57,6 +57,17 @@ COVER_POSITION_SERVICE: dict[int, str] = {
 }
 COVER_MID_POSITION = 50
 
+# Pause between one blind's command and the next (see blinds.py). Four
+# blinds must finish well inside the Stream Deck plugin's 15 s timeout.
+SECONDS_BETWEEN_BLINDS = 2.5
+
+# How many times each move is sent in all, counting the press itself.
+ROUNDS = 3
+
+# How long after one round's last command to start the next (see blinds.py). Must stay above the covers' close_time in HA's covers.yaml
+# (not set there, so the integration's default of 20 s).
+REPEAT_AFTER_SECONDS = 22
+
 # Confirmed live (2026-08-18): Home Assistant's `media_player.play_media`
 # with `media_content_type: "custom"` sends `media_content_id` to the
 # Alexa Media Player integration's `run_custom` -- Amazon's own "text

@@ -9,19 +9,18 @@ responses rather than a bare server error.
 from __future__ import annotations
 
 import os
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
 os.environ.setdefault("HA_TOKEN", "test-token")
 
-from control_panel import ha_client, server  # noqa: E402
+from control_panel import blinds, ha_client, server  # noqa: E402
 from control_panel.const import (  # noqa: E402
     ALEXA_ENTITY,
     CLIMATE_ENTITY,
-    DINING_COVERS,
-    OFFICE_COVERS,
     RELAXING_MUSIC_COMMAND,
+    ROOM_COVERS,
 )
 
 
@@ -148,40 +147,29 @@ def test_set_thermostat_accepts_mode_and_temperature_together(client):
 # --- POST /control/api/blinds/<room> --------------------------------------
 
 
-def test_set_blinds_open_uses_open_cover_not_set_position(client):
-    # Confirmed live: set_cover_position silently no-ops on repeated calls,
-    # open_cover/close_cover don't have that problem. See const.py.
+@pytest.fixture(autouse=True)
+def no_blinds_repeat():
+    # The delayed second round and the pauses are tested in test_blinds.py.
+    with patch.object(blinds, "_schedule_repeat"), patch.object(blinds.time, "sleep"):
+        yield
+
+
+@pytest.mark.parametrize(
+    ("room", "position", "service", "extra"),
+    [
+        # open/close use their own services, because set_cover_position
+        # silently no-ops on repeated calls. See const.py.
+        ("office", 100, "open_cover", {}),
+        ("dining", 0, "close_cover", {}),
+        ("office", 50, "set_cover_position", {"position": 50}),
+    ],
+)
+def test_set_blinds_calls_the_right_service_once_per_blind(client, room, position, service, extra):
     with patch.object(ha_client, "call_service") as mock_call:
-        resp = client.post("/control/api/blinds/office", json={"position": 100})
+        resp = client.post(f"/control/api/blinds/{room}", json={"position": position})
 
     assert resp.status_code == 200
-    mock_call.assert_called_once_with("cover", "open_cover", OFFICE_COVERS)
-
-
-def test_set_blinds_close_uses_close_cover(client):
-    with patch.object(ha_client, "call_service") as mock_call:
-        resp = client.post("/control/api/blinds/dining", json={"position": 0})
-
-    assert resp.status_code == 200
-    mock_call.assert_called_once_with("cover", "close_cover", DINING_COVERS)
-
-
-def test_set_blinds_mid_uses_set_cover_position(client):
-    # The one case with no dedicated service to fall back on.
-    with patch.object(ha_client, "call_service") as mock_call:
-        resp = client.post("/control/api/blinds/office", json={"position": 50})
-
-    assert resp.status_code == 200
-    mock_call.assert_called_once_with("cover", "set_cover_position", OFFICE_COVERS, position=50)
-
-
-def test_set_blinds_targets_all_of_a_rooms_covers_in_one_call(client):
-    with patch.object(ha_client, "call_service") as mock_call:
-        client.post("/control/api/blinds/dining", json={"position": 100})
-
-    entities_arg = mock_call.call_args[0][2]
-    assert entities_arg == DINING_COVERS
-    assert len(entities_arg) == 3
+    assert mock_call.call_args_list == [call("cover", service, entity, **extra) for entity in ROOM_COVERS[room]]
 
 
 def test_set_blinds_rejects_unknown_room(client):

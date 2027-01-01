@@ -50,6 +50,53 @@ that's how they're actually used.
   deliberately excluded (never used, and needs two setpoints instead of
   one, real added complexity for a mode nobody wants).
 
+## One command per blind, sent three times (2027-01-01)
+
+Office blinds were being missed, a different one most times. The causes,
+in the order they were found:
+
+1. **The hub's Wi-Fi.** On the Orbi network it lost about 23% of pings and
+   took up to 9.5 s to accept a connection, against HA's 10 s limit. It now
+   sits on the GFiber Wi-Fi at `10.0.128.189` (reserved there; HA's
+   `covers.yaml` has the address). The `neosmartblinds` integration hides a
+   failed connection, so this page said "Sent." all the same. To see one:
+   `docker logs homeassistant 2>&1 | grep neo_smart_blind`.
+2. **The radio from hub to blind.** Calling HA with all of a room's covers
+   at once makes the integration merge open/close into the hub's room-wide
+   command. Office 4 ignored three of those in a row, then obeyed the first
+   one sent to it alone.
+
+3. **Wrong codes for Office 1 and 3.** Their motors had been replaced in
+   the months before and re-paired, which gave them new codes in the Neo
+   app (`235.179-06` and `-05`). HA still had `-01` and `-03`, so they
+   ignored their own commands and every "mid", and moved only on the
+   room-wide code (`-15`).
+
+**After replacing a motor:** read the blind's code in the Neo app. Then,
+with HA stopped, change `blind_code` in HA's `covers.yaml` and the same
+code inside that cover's `unique_id` in `.storage/core.entity_registry`
+(back both up). Changing only the first makes HA create a new entity, and
+this panel loses the blind.
+
+With the right codes all four office blinds opened on their own commands.
+On the next "mid" only Office 2 moved on the first round and the other
+three on the second. Later that day Office 3, at rest and with the hub right
+in front of it, ignored "mid" twice and obeyed the third, identical command.
+So commands still get lost between hub and blind, cause unknown, and it
+isn't distance. That is why there are three rounds (`ROUNDS`).
+
+So `blinds.py` calls HA once per blind, 2.5 s apart (the office takes about
+10 s), then sends the move twice more for any blind that missed it, each
+time 22 s after the round before. Open/close go out as the room-wide
+command in the second round and blind by blind in the third; mid always
+goes blind by blind. The wait matters: a command sent while HA thinks a
+blind is moving makes the integration send STOP first. A newer press in the
+same room takes over and cancels the repeats. Moving a blind with its own
+remote does not, so for about 75 s after a press a repeat would move it back.
+
+Dining has no working "mid": those blinds ignore the remote's mid button
+too, so they probably have no favorite position stored.
+
 ## Target temperature (+/-)
 
 Added right after the first live pass, once mode-only turned out to be
@@ -174,6 +221,7 @@ control_panel/
                       have now happened for real in this project (HA
                       itself was down for ~47 min once; the blind RF hub
                       timed out once during testing today)
+  blinds.py        -- one command per blind, repeated twice (see above)
   server.py        -- small Flask app, binds 127.0.0.1 only. Routes:
                       GET/POST /control/api/thermostat,
                       POST /control/api/blinds/<room>
