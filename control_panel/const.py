@@ -57,6 +57,11 @@ COVER_POSITION_SERVICE: dict[int, str] = {
 }
 COVER_MID_POSITION = 50
 
+# How long after the last blind's command to send them all once more (see
+# blinds.py). Must stay above the covers' close_time in HA's covers.yaml
+# (not set there, so the integration's default of 20 s).
+REPEAT_AFTER_SECONDS = 22
+
 # Confirmed live (2026-08-18): Home Assistant's `media_player.play_media`
 # with `media_content_type: "custom"` sends `media_content_id` to the
 # Alexa Media Player integration's `run_custom` -- Amazon's own "text

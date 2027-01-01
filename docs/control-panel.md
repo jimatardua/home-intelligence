@@ -50,6 +50,32 @@ that's how they're actually used.
   deliberately excluded (never used, and needs two setpoints instead of
   one, real added complexity for a mode nobody wants).
 
+## One command per blind, sent twice (2027-01-01)
+
+Office blinds were being missed, a different one most times. Two causes,
+found one after the other:
+
+1. **The hub's Wi-Fi.** On the Orbi network it lost about 23% of pings and
+   took up to 9.5 s to accept a connection, against HA's 10 s limit. It now
+   sits on the GFiber Wi-Fi at `10.0.128.189` (reserved there; HA's
+   `covers.yaml` has the address). The `neosmartblinds` integration hides a
+   failed connection, so this page said "Sent." all the same. To see one:
+   `docker logs homeassistant 2>&1 | grep neo_smart_blind`.
+2. **The radio from hub to blind.** Calling HA with all of a room's covers
+   at once makes the integration merge open/close into the hub's room-wide
+   command. Office 4 ignored three of those in a row, then obeyed the first
+   one sent to it alone.
+
+So `blinds.py` calls HA once per blind, in turn (a room takes a few
+seconds), and sends the same round again 22 s later for any blind that
+missed it. The wait matters: a command sent while HA thinks a blind is
+moving makes the integration send STOP first. A newer press in the same
+room takes over and cancels the repeat. Moving a blind with its own remote
+within those 22 s does not, so the repeat would move it back.
+
+Dining has no working "mid": those blinds ignore the remote's mid button
+too, so they probably have no favorite position stored.
+
 ## Target temperature (+/-)
 
 Added right after the first live pass, once mode-only turned out to be
@@ -174,6 +200,7 @@ control_panel/
                       have now happened for real in this project (HA
                       itself was down for ~47 min once; the blind RF hub
                       timed out once during testing today)
+  blinds.py        -- one command per blind, repeated once (see above)
   server.py        -- small Flask app, binds 127.0.0.1 only. Routes:
                       GET/POST /control/api/thermostat,
                       POST /control/api/blinds/<room>

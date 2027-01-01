@@ -6,6 +6,9 @@ in the root `VERSION` file (this project has no single package manifest, so
 `manifest.json` version is independent, scoped to Home Assistant's own
 per-integration update tracking).
 
+## [1.0.81] - 2027-01-01
+- Control panel: each blind now gets its own command instead of one for the whole room, and the round is sent once more 22 seconds later, because some office blinds miss the radio signal (new `control_panel/blinds.py`).
+
 ## [1.0.79] - 2026-12-30
 - EV charging alerts: "plugged in but not charging" now works on weekday evenings too. It used to stay quiet Mon-Fri 6-10 pm, when the cars' off-peak schedule paused charging; that schedule is off now that the house is staying on RMP's standard plan. The energy report no longer says the cars are scheduled off-peak.
 

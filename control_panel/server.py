@@ -15,15 +15,13 @@ from datetime import datetime
 
 from flask import Flask, jsonify, request
 
-from control_panel import ha_client
+from control_panel import blinds, ha_client
 from energy_report.archive_loader import LOCAL_TZ
 from energy_report.ha_recorder import open_recorder_db
 from tire_rotation import rotations as tire_rotations
 from control_panel.const import (
     ALEXA_ENTITY,
     CLIMATE_ENTITY,
-    COVER_MID_POSITION,
-    COVER_POSITION_SERVICE,
     HVAC_MODES,
     MAX_TEMPERATURE,
     MIN_TEMPERATURE,
@@ -99,8 +97,7 @@ def set_thermostat():
 
 @app.route("/control/api/blinds/<room>", methods=["POST"])
 def set_blinds_position(room: str):
-    entities = ROOM_COVERS.get(room)
-    if entities is None:
+    if room not in ROOM_COVERS:
         return jsonify({"error": "invalid_request", "message": f"unknown room {room!r}"}), 400
 
     body = request.get_json(silent=True) or {}
@@ -109,10 +106,7 @@ def set_blinds_position(room: str):
         return jsonify({"error": "invalid_request", "message": "position must be 0, 50, or 100"}), 400
 
     try:
-        if position == COVER_MID_POSITION:
-            ha_client.call_service("cover", "set_cover_position", entities, position=position)
-        else:
-            ha_client.call_service("cover", COVER_POSITION_SERVICE[position], entities)
+        blinds.move_room(room, position)
     except (ha_client.HomeAssistantUnreachable, ha_client.HomeAssistantError) as err:
         return _error_response(err)
     return jsonify({"ok": True})
